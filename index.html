@@ -59,6 +59,39 @@
           <canvas id="gameCanvas" width="960" height="540" aria-label="Skate Sprint game canvas"></canvas>
           <div class="level-chip" id="levelChip">LEVEL 01 <span>•</span> SKATE STARTER</div>
           <div class="distance-chip"><span class="distance-icon">↗</span><span id="distanceReadout">0 m</span></div>
+          <section class="result-overlay" id="resultOverlay" aria-live="polite" hidden>
+            <div class="result-card" id="resultCard">
+              <div class="result-top">
+                <span class="result-kicker" id="resultKicker">RUN COMPLETE</span>
+                <span class="result-rating-pill" id="resultRatingPill">
+                  <b id="resultRating">S</b>
+                  <small id="resultRatingLabel">LEGENDARY</small>
+                </span>
+              </div>
+              <h2 class="result-title" id="resultTitle">LEVEL CLEARED!</h2>
+              <p class="result-subtitle" id="resultSubtitle">Great run.</p>
+              <div class="result-stats">
+                <div class="result-stat">
+                  <span>FINAL SCORE</span>
+                  <strong id="resultScore">000000</strong>
+                </div>
+                <div class="result-stat">
+                  <span>DISTANCE</span>
+                  <strong id="resultDistance">0 / 480 m</strong>
+                </div>
+                <div class="result-stat">
+                  <span>PERFORMANCE</span>
+                  <strong id="resultPerformance">S · PRO</strong>
+                </div>
+              </div>
+              <div class="result-meta" id="resultMeta">TIME BONUS +0 • BAL 100% • STREAK 0x</div>
+              <div class="result-actions">
+                <button class="result-btn is-secondary" id="resultRetryButton" type="button">↻ RETRY</button>
+                <button class="result-btn is-ghost" id="resultMenuButton" type="button">⌂ MAIN MENU</button>
+                <button class="result-btn is-primary" id="resultNextButton" type="button">NEXT LEVEL →</button>
+              </div>
+            </div>
+          </section>
         </div>
         <div class="tutorial-tip" id="tutorialTip" role="status" aria-live="polite" aria-atomic="true" hidden>
           <span class="tutorial-badge" id="tutorialBadge">COACH TIP</span>

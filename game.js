@@ -53,7 +53,21 @@
     menuPlayButton: document.getElementById("menuPlayButton"),
     menuLevelButton: document.getElementById("menuLevelButton"),
     menuHowToButton: document.getElementById("menuHowToButton"),
-    menuSoundButton: document.getElementById("menuSoundButton")
+    menuSoundButton: document.getElementById("menuSoundButton"),
+    resultOverlay: document.getElementById("resultOverlay"),
+    resultCard: document.getElementById("resultCard"),
+    resultKicker: document.getElementById("resultKicker"),
+    resultRating: document.getElementById("resultRating"),
+    resultRatingLabel: document.getElementById("resultRatingLabel"),
+    resultTitle: document.getElementById("resultTitle"),
+    resultSubtitle: document.getElementById("resultSubtitle"),
+    resultScore: document.getElementById("resultScore"),
+    resultDistance: document.getElementById("resultDistance"),
+    resultPerformance: document.getElementById("resultPerformance"),
+    resultMeta: document.getElementById("resultMeta"),
+    resultRetryButton: document.getElementById("resultRetryButton"),
+    resultMenuButton: document.getElementById("resultMenuButton"),
+    resultNextButton: document.getElementById("resultNextButton")
   };
 
   const WIDTH = canvas.width;
@@ -271,6 +285,7 @@
     coursePickupIndex: 0,
     targetObjectives: [],
     finishFailed: false,
+    loseReason: null,
     lastClearBonus: 0,
     lastTimeBonus: 0,
     avoidStreak: 0,
@@ -300,6 +315,30 @@
 
   function bothTargetsAchieved() {
     return state.level !== 4 || state.targetObjectives.every(objective => objective.achieved);
+  }
+
+  function getMinFinishBalance() {
+    return state.level === 4 ? 45 : 35;
+  }
+
+  function calculatePerformanceRating() {
+    const level = currentLevel();
+    if (state.mode === "gameover") {
+      const progress = Math.max(0, Math.min(1, state.distance / level.target));
+      if (progress >= 0.75) return { grade: "B-", label: "SO CLOSE" };
+      if (progress >= 0.45) return { grade: "C", label: "GOOD EFFORT" };
+      return { grade: "D", label: "WIPEOUT" };
+    }
+    const timeRatio = Math.min(1, Math.max(0, state.timeLeft / level.time));
+    const timeScore = Math.min(35, timeRatio * 55);
+    const balanceScore = (Math.max(0, Math.min(100, state.balance)) / 100) * 30;
+    const livesScore = (Math.max(0, Math.min(3, state.lives)) / 3) * 25;
+    const streakScore = Math.min(10, state.bestAvoidStreak * 1.5);
+    const total = timeScore + balanceScore + livesScore + streakScore;
+    if (total >= 85) return { grade: "S", label: "LEGENDARY" };
+    if (total >= 70) return { grade: "A", label: "PRO FLOW" };
+    if (total >= 52) return { grade: "B", label: "SOLID RUN" };
+    return { grade: "C", label: "CLEAN CLEAR" };
   }
 
   function getTrackBounds(distance = state.distance) {
@@ -490,6 +529,7 @@
     state.coursePickupIndex = 0;
     state.targetObjectives = createTargetObjectives();
     state.finishFailed = false;
+    state.loseReason = null;
     state.lastClearBonus = 0;
     state.lastTimeBonus = 0;
     state.avoidStreak = 0;
@@ -517,9 +557,8 @@
       state.levelStartScore = state.score;
       if (state.lives <= 0) state.lives = 3;
     }
-    resetLevel();
     state.mode = "playing";
-    updateButton();
+    resetLevel();
   }
 
   function pauseRun() {
@@ -550,7 +589,7 @@
       ui.buttonHint.textContent = "PRESS ENTER FOR A NEW RUN";
     } else if (state.mode === "gameover") {
       ui.playLabel.textContent = "TRY AGAIN";
-      ui.buttonHint.textContent = "PRESS ENTER TO RESET";
+      ui.buttonHint.textContent = "PRESS ENTER TO RETRY";
     } else {
       ui.playLabel.textContent = "START RUN";
       ui.buttonHint.textContent = "PRESS ENTER TO ROLL";
@@ -593,6 +632,7 @@
     ui.progress.style.width = `${progress * 100}%`;
     ui.progress.parentElement.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
     updateObjectivesInterface(level);
+    updateResultOverlay(level);
     const showCourseTip = state.mode === "playing" && (state.level === 0 || state.level === 2 || state.level === 3 || state.level === 4);
     ui.tutorialTip.hidden = !showCourseTip;
     if (showCourseTip) {
@@ -621,6 +661,79 @@
       label.textContent = completed ? "CLEAR" : index === state.level ? "NOW" : isLevelUnlocked(index) ? "OPEN" : "LOCKED";
     });
     updateButton();
+  }
+
+  function updateResultOverlay(level) {
+    const showResult = state.mode === "levelComplete" || state.mode === "victory" || state.mode === "gameover";
+    ui.resultOverlay.hidden = !showResult;
+    if (!showResult) return;
+
+    const isVictory = state.mode === "victory";
+    const isWin = state.mode === "levelComplete" || isVictory;
+    const isGameOver = state.mode === "gameover";
+    ui.resultCard.classList.toggle("is-championship", isVictory);
+    ui.resultCard.classList.toggle("is-gameover", isGameOver);
+
+    const rating = calculatePerformanceRating();
+    const coveredMeters = Math.floor(state.distance / 10);
+    const targetMeters = Math.floor(level.target / 10);
+    const balancePct = Math.round(Math.max(0, state.balance));
+
+    ui.resultRating.textContent = rating.grade;
+    ui.resultRatingLabel.textContent = rating.label;
+    ui.resultScore.textContent = Math.floor(state.score).toLocaleString().padStart(6, "0");
+    ui.resultDistance.textContent = `${coveredMeters} / ${targetMeters} m`;
+    ui.resultPerformance.textContent = `${rating.grade} · ${rating.label}`;
+
+    if (isVictory) {
+      ui.resultKicker.textContent = "CHAMPIONSHIP COMPLETE · LEVEL 05";
+      ui.resultTitle.textContent = "ULTIMATE CHAMPION!";
+      ui.resultSubtitle.textContent = "You conquered every hazard, nailed both target zones, and finished with steady balance.";
+      ui.resultMeta.textContent = `CLEAR +${state.lastClearBonus} • TIME BONUS +${state.lastTimeBonus} • BAL ${balancePct}% • STREAK ${state.bestAvoidStreak}x`;
+      ui.resultRetryButton.textContent = "↻ RETRY LV 05";
+      ui.resultNextButton.textContent = "NEW TOUR (LV 01) →";
+      ui.resultNextButton.disabled = false;
+    } else if (state.mode === "levelComplete") {
+      const nextLevel = levels[state.level + 1];
+      const nextName = nextLevel ? nextLevel.name : "Championship";
+      ui.resultKicker.textContent = `LEVEL ${String(state.level + 1).padStart(2, "0")} COMPLETE · ${level.name.toUpperCase()}`;
+      ui.resultTitle.textContent = `${level.name.toUpperCase()} CLEARED!`;
+      ui.resultSubtitle.textContent = state.level === 3
+        ? `Hazard Zone mastered! Level 05 (${nextName}) is now unlocked.`
+        : `Clean run! Next up: ${nextName}.`;
+      ui.resultMeta.textContent = `CLEAR +${state.lastClearBonus} • TIME BONUS +${state.lastTimeBonus} • BAL ${balancePct}% • STREAK ${state.bestAvoidStreak}x`;
+      ui.resultRetryButton.textContent = "↻ RETRY";
+      ui.resultNextButton.textContent = "NEXT LEVEL →";
+      ui.resultNextButton.disabled = false;
+    } else {
+      const minFinishBal = getMinFinishBalance();
+      ui.resultKicker.textContent = `RUN FAILED · LEVEL ${String(state.level + 1).padStart(2, "0")} (${level.name.toUpperCase()})`;
+      if (state.loseReason === "timer") {
+        ui.resultTitle.textContent = "TIME'S UP";
+        ui.resultSubtitle.textContent = "The session timer expired before you reached the finish line.";
+      } else if (state.loseReason === "targets") {
+        const missed = state.targetObjectives
+          .filter(objective => !objective.achieved)
+          .map(objective => objective.shortLabel)
+          .join(" & ");
+        ui.resultTitle.textContent = "FINISH LOCKED";
+        ui.resultSubtitle.textContent = `Missing ${missed || "target zones"} — complete both target objectives before finishing.`;
+      } else if (state.loseReason === "finishBalance") {
+        ui.resultTitle.textContent = "UNSTABLE FINISH";
+        ui.resultSubtitle.textContent = `Balance (${balancePct}%) was too low at the finish line. Maintain ≥ ${minFinishBal}% balance to win.`;
+      } else if (state.loseReason === "balance") {
+        ui.resultTitle.textContent = "WIPEOUT — BALANCE LOST";
+        ui.resultSubtitle.textContent = "Your board balance reached zero and depleted your final life.";
+      } else {
+        ui.resultTitle.textContent = "ALL LIVES LOST";
+        ui.resultSubtitle.textContent = "Too many wipeouts ended the run. Reset your line and go again.";
+      }
+      ui.resultMeta.textContent = `TIME LEFT ${Math.max(0, state.timeLeft).toFixed(1)}s • BAL ${balancePct}% • BEST STREAK ${state.bestAvoidStreak}x`;
+      ui.resultRetryButton.textContent = "↻ RETRY";
+      const nextUnlocked = state.level < levels.length - 1 && isLevelUnlocked(state.level + 1);
+      ui.resultNextButton.textContent = nextUnlocked ? "NEXT LEVEL →" : "NEXT LEVEL (LOCKED)";
+      ui.resultNextButton.disabled = !nextUnlocked;
+    }
   }
 
   function updateObjectivesInterface(level) {
@@ -1080,7 +1193,7 @@
   }
 
   function updateBalance(dt, level) {
-    if (state.playerAnimation === "falling") return;
+    if (state.balance <= 0 || state.playerAnimation === "falling") return;
     if (state.jumpTime > 0) {
       const wobble = Math.sin(state.elapsed * 7.5 + state.distance * 0.015) * 0.68;
       const mismatch = Math.abs(state.lean - wobble);
@@ -1166,6 +1279,8 @@
     state.avoidStreak = 0;
     addScore(-120);
     if (state.lives <= 0) {
+      state.lives = 0;
+      state.loseReason = "balance";
       state.mode = "gameover";
       state.speed = 0;
     }
@@ -1231,14 +1346,57 @@
     }
   }
 
-  function triggerFinishLocked() {
+  function triggerLose(reason) {
     playTone(118, 0.28, "sawtooth");
-    state.finishFailed = true;
+    state.loseReason = reason;
+    state.finishFailed = reason === "targets" || reason === "finishBalance";
     state.mode = "gameover";
     state.speed = 0;
     state.jumpTime = 0;
-    setPlayerAnimation("falling", 0.55);
+    setPlayerAnimation("falling", 0.6);
     updateInterface();
+  }
+
+  function retryCurrentLevel() {
+    state.score = state.levelStartScore;
+    state.lives = 3;
+    state.mode = "playing";
+    resetLevel();
+  }
+
+  function returnToMainMenu() {
+    state.mode = "ready";
+    state.lives = 3;
+    state.score = state.levelStartScore;
+    ui.mainMenu.hidden = false;
+    resetLevel();
+  }
+
+  function goToNextLevel() {
+    if (state.mode === "levelComplete" && state.level < levels.length - 1) {
+      const previousLevelSpeed = currentLevel().speed;
+      state.level += 1;
+      state.levelStartScore = state.score;
+      state.mode = "playing";
+      resetLevel(previousLevelSpeed);
+      return;
+    }
+    if (state.mode === "victory") {
+      state.level = 0;
+      state.score = 0;
+      state.levelStartScore = 0;
+      state.lives = 3;
+      state.mode = "playing";
+      resetLevel();
+      return;
+    }
+    if (state.mode === "gameover" && state.level < levels.length - 1 && isLevelUnlocked(state.level + 1)) {
+      state.level += 1;
+      state.lives = 3;
+      state.levelStartScore = state.score;
+      state.mode = "playing";
+      resetLevel();
+    }
   }
 
   function completeLevel() {
@@ -1301,8 +1459,8 @@
       const previousLevelSpeed = currentLevel().speed;
       state.level += 1;
       state.levelStartScore = state.score;
-      resetLevel(previousLevelSpeed);
       state.mode = "playing";
+      resetLevel(previousLevelSpeed);
     } else if (state.mode === "ready" || state.mode === "paused" || state.mode === "gameover" || state.mode === "victory") {
       beginRun();
     }
@@ -1433,15 +1591,21 @@
     state.pickups = state.pickups.filter(item => !item.collected && item.distance - state.distance > -45);
 
     if (state.balance <= 0) triggerWipeout();
-    if (state.timeLeft <= 0) {
-      state.mode = "gameover";
-      state.speed = 0;
-      state.jumpTime = 0;
-      setPlayerAnimation("falling", 0.62);
+    if (state.mode === "playing" && state.lives <= 0) {
+      triggerLose("lives");
+    }
+    if (state.mode === "playing" && state.timeLeft <= 0) {
+      triggerLose("timer");
     }
     if (state.mode === "playing" && state.distance >= level.target) {
-      if (state.level === 4 && !bothTargetsAchieved()) triggerFinishLocked();
-      else completeLevel();
+      const minFinishBalance = getMinFinishBalance();
+      if (state.level === 4 && !bothTargetsAchieved()) {
+        triggerLose("targets");
+      } else if (state.balance < minFinishBalance) {
+        triggerLose("finishBalance");
+      } else {
+        completeLevel();
+      }
     }
     updateMovementAnimation();
     updateInterface();
@@ -1585,7 +1749,7 @@
   }
 
   function drawFinishLine() {
-    if ((state.level !== 0 && state.level !== 4) || state.mode === "ready") return;
+    if (state.mode === "ready") return;
     const level = currentLevel();
     const remaining = level.target - state.distance;
     if (remaining > 1000 || (remaining < 0 && state.mode !== "levelComplete" && state.mode !== "victory")) return;
@@ -1594,15 +1758,20 @@
     const scale = 0.55 + progress * 0.45;
     const y = ROAD_TOP + 25 + progress * 155;
     const bounds = getTrackBounds(level.target);
-    const left = state.level === 4 ? bounds.min : TRACK_MIN_X;
-    const right = state.level === 4 ? bounds.max : TRACK_MAX_X;
+    const left = bounds.min;
+    const right = bounds.max;
     const tileWidth = 24 * scale;
     const tileHeight = 6 * scale;
-    const locked = state.level === 4 && !bothTargetsAchieved();
-    const pillarColor = state.level === 4 ? (locked ? "#ff5e65" : "#ffd45c") : "#d7fb5b";
-    const finishText = state.level === 4
-      ? (locked ? "LOCKED · 2 TARGETS REQUIRED" : "CHAMPIONSHIP FINISH")
-      : "FINISH";
+    const minFinishBalance = getMinFinishBalance();
+    const targetsLocked = state.level === 4 && !bothTargetsAchieved();
+    const lowBalanceLock = state.balance < minFinishBalance;
+    const locked = targetsLocked || lowBalanceLock;
+    const pillarColor = state.level === 4 ? (locked ? "#ff5e65" : "#ffd45c") : (locked ? "#ff855e" : "#d7fb5b");
+    const finishText = targetsLocked
+      ? "LOCKED · 2 TARGETS REQUIRED"
+      : lowBalanceLock
+        ? `KEEP BAL ≥ ${minFinishBalance}% TO FINISH`
+        : state.level === 4 ? "CHAMPIONSHIP FINISH" : "FINISH";
 
     ctx.save();
     ctx.fillStyle = "rgba(10, 15, 23, .42)";
@@ -2243,124 +2412,23 @@
     ctx.restore();
   }
 
-  function drawChampionshipVictoryScreen() {
-    ctx.save();
-    const bg = ctx.createRadialGradient(WIDTH / 2, 195, 20, WIDTH / 2, 230, 420);
-    bg.addColorStop(0, "rgba(48, 43, 24, 0.88)");
-    bg.addColorStop(0.55, "rgba(15, 22, 36, 0.92)");
-    bg.addColorStop(1, "rgba(10, 14, 24, 0.95)");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    for (const particle of state.victoryParticles) {
-      ctx.save();
-      ctx.translate(particle.x, particle.y);
-      ctx.rotate(particle.rotation);
-      ctx.fillStyle = particle.color;
-      ctx.globalAlpha = 0.88;
-      ctx.fillRect(-particle.size / 2, -particle.size * 0.35, particle.size, particle.size * 0.7);
-      ctx.restore();
-    }
-
-    const pulse = 1 + Math.sin(state.elapsed * 3.8) * 0.06;
-    ctx.save();
-    ctx.translate(WIDTH / 2, 118);
-    ctx.scale(pulse, pulse);
-    ctx.fillStyle = "rgba(255, 212, 92, 0.16)";
-    ctx.beginPath();
-    ctx.arc(0, 0, 50, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "#ffd45c";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(-20, -10, 11, Math.PI * 0.5, Math.PI * 1.6);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(20, -10, 11, -Math.PI * 0.6, Math.PI * 0.5);
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffd45c";
-    ctx.beginPath();
-    ctx.moveTo(-21, -24);
-    ctx.lineTo(21, -24);
-    ctx.quadraticCurveTo(19, 8, 0, 14);
-    ctx.quadraticCurveTo(-19, 8, -21, -24);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(-5, 13, 10, 13);
-    ctx.fillStyle = "#d7fb5b";
-    ctx.fillRect(-16, 26, 32, 6);
-    ctx.fillStyle = "#17202c";
-    ctx.font = "800 13px 'Space Grotesk', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("★", 0, -6);
-    ctx.restore();
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ffd45c";
-    ctx.font = "600 11px 'DM Mono', monospace";
-    ctx.fillText("FINAL CHAMPIONSHIP COMPLETE  •  ULTIMATE SKATE CHALLENGE", WIDTH / 2, 184);
-
-    ctx.fillStyle = "#f4f6f8";
-    ctx.font = "700 40px 'Space Grotesk', sans-serif";
-    ctx.fillText("ULTIMATE CHAMPION!", WIDTH / 2, 224);
-
-    ctx.fillStyle = "#c4ccd8";
-    ctx.font = "14px 'Space Grotesk', sans-serif";
-    ctx.fillText("You conquered every hazard, nailed both target zones, and owned all 5 spots.", WIDTH / 2, 258);
-
-    const cardWidth = 650;
-    const cardHeight = 90;
-    const cardX = (WIDTH - cardWidth) / 2;
-    const cardY = 290;
-    ctx.fillStyle = "rgba(17, 25, 39, 0.88)";
-    ctx.fillRect(cardX, cardY, cardWidth, cardHeight);
-    ctx.strokeStyle = "rgba(255, 212, 92, 0.48)";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(cardX, cardY, cardWidth, cardHeight);
-
-    const rank = state.lives === 3 && state.balance >= 75
-      ? "S-RANK"
-      : state.lives >= 2 ? "A-RANK" : "PRO CHAMP";
-    const stats = [
-      { label: "FINAL SCORE", value: Math.floor(state.score).toLocaleString(), color: "#d7fb5b" },
-      { label: "TARGET ZONES", value: "2 / 2 CLEAR", color: "#65e8dc" },
-      { label: "TIME BONUS", value: `+${state.lastTimeBonus}`, color: "#ffd45c" },
-      { label: "CHAMP RANK", value: rank, color: "#71e493" }
-    ];
-    const colWidth = cardWidth / stats.length;
-    stats.forEach((stat, index) => {
-      const cx = cardX + colWidth * (index + 0.5);
-      if (index > 0) {
-        ctx.strokeStyle = "rgba(192, 204, 226, 0.14)";
-        ctx.beginPath();
-        ctx.moveTo(cardX + colWidth * index, cardY + 16);
-        ctx.lineTo(cardX + colWidth * index, cardY + cardHeight - 16);
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#8d98aa";
-      ctx.font = "500 10px 'DM Mono', monospace";
-      ctx.fillText(stat.label, cx, cardY + 29);
-      ctx.fillStyle = stat.color;
-      ctx.font = "700 20px 'Space Grotesk', sans-serif";
-      ctx.fillText(stat.value, cx, cardY + 58);
-    });
-
-    ctx.fillStyle = "#d7fb5b";
-    ctx.font = "600 11px 'DM Mono', monospace";
-    ctx.fillText("PRESS ENTER OR CLICK RUN IT BACK TO PLAY AGAIN", WIDTH / 2, 418);
-    ctx.restore();
-  }
-
   function drawOverlay() {
     if (state.mode === "playing" || (state.mode === "ready" && !ui.mainMenu.hidden)) return;
     if (state.mode === "victory") {
-      drawChampionshipVictoryScreen();
+      ctx.save();
+      for (const particle of state.victoryParticles) {
+        ctx.save();
+        ctx.translate(particle.x, particle.y);
+        ctx.rotate(particle.rotation);
+        ctx.fillStyle = particle.color;
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(-particle.size / 2, -particle.size * 0.35, particle.size, particle.size * 0.7);
+        ctx.restore();
+      }
+      ctx.restore();
       return;
     }
+    if (state.mode === "levelComplete" || state.mode === "gameover") return;
     ctx.fillStyle = "rgba(12, 17, 27, .57)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     let title = "READY TO ROLL?";
@@ -2368,35 +2436,6 @@
     if (state.mode === "paused") {
       title = "TAKE A BREATHER";
       subtitle = "Press Enter or Esc when you're ready.";
-    } else if (state.mode === "levelComplete") {
-      title = state.level === 0
-        ? "SKATE STARTER CLEARED!"
-        : state.level === 1
-          ? "OBSTACLE RUN CLEARED!"
-          : state.level === 2
-            ? "SPEED RUSH CLEARED!"
-            : state.level === 3 ? "HAZARD ZONE CLEARED!" : "SPOT CLEARED!";
-      subtitle = state.level === 0
-        ? "Great ride! You learned steering, balance and jumping."
-        : state.level === 1
-          ? "Great timing! You cleared every obstacle combination."
-          : state.level === 2
-            ? "Rush zones cleared! You held your line at speed."
-            : state.level === 3
-              ? "You read the warnings, cleared the hazards and held your balance. Ultimate Skate Challenge unlocked!"
-              : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
-    } else if (state.mode === "gameover") {
-      if (state.finishFailed) {
-        const missed = state.targetObjectives
-          .filter(objective => !objective.achieved)
-          .map(objective => objective.shortLabel)
-          .join(" & ");
-        title = "FINISH LOCKED";
-        subtitle = `Missing ${missed || "target objectives"} — reach both target zones with required balance!`;
-      } else {
-        title = state.timeLeft <= 0 ? "TIME'S UP" : "WIPEOUT";
-        subtitle = "Every great run has a reset. Get back out there.";
-      }
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -2409,26 +2448,12 @@
     ctx.fillStyle = "#c0c6d0";
     ctx.font = "14px 'Space Grotesk', sans-serif";
     ctx.fillText(subtitle, WIDTH / 2, 283);
-    if (state.mode === "levelComplete") {
-      ctx.fillStyle = "#65e8dc";
-      ctx.font = "500 11px 'DM Mono', monospace";
-      ctx.fillText(
-        `CLEAR +${state.lastClearBonus}  •  TIME BONUS +${state.lastTimeBonus}  •  BEST STREAK ${state.bestAvoidStreak}x`,
-        WIDTH / 2,
-        308
-      );
-    }
     ctx.fillStyle = "#d7fb5b";
     ctx.font = "10px 'DM Mono', monospace";
-    const nextLevelName = state.level < levels.length - 1
-      ? levels[state.level + 1].name.toUpperCase()
-      : "NEXT LEVEL";
-    const prompt = state.mode === "levelComplete"
-      ? `PRESS ENTER FOR ${nextLevelName}`
-      : state.mode === "paused"
-        ? "ENTER / ESC TO CONTINUE"
-        : state.mode === "gameover" ? "PRESS ENTER OR CLICK TRY AGAIN" : "PRESS ENTER OR CLICK START RUN";
-    ctx.fillText(prompt, WIDTH / 2, state.mode === "levelComplete" ? 338 : 328);
+    const prompt = state.mode === "paused"
+      ? "ENTER / ESC TO CONTINUE"
+      : "PRESS ENTER OR CLICK START RUN";
+    ctx.fillText(prompt, WIDTH / 2, 328);
   }
 
   function render() {
@@ -2514,6 +2539,9 @@
     if (state.mode === "playing") return;
     advanceLevel();
   });
+  ui.resultRetryButton.addEventListener("click", retryCurrentLevel);
+  ui.resultMenuButton.addEventListener("click", returnToMainMenu);
+  ui.resultNextButton.addEventListener("click", goToNextLevel);
   ui.soundButton.addEventListener("click", () => {
     setMuted(!state.muted);
   });
