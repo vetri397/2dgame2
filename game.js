@@ -6,7 +6,10 @@
   const ui = {
     levelChip: document.getElementById("levelChip"),
     distance: document.getElementById("distanceReadout"),
+    hudDistance: document.getElementById("hudDistanceReadout"),
+    hudTarget: document.getElementById("hudTargetReadout"),
     score: document.getElementById("scoreReadout"),
+    streak: document.getElementById("streakReadout"),
     timer: document.getElementById("timerReadout"),
     speed: document.getElementById("speedReadout"),
     lives: document.getElementById("livesReadout"),
@@ -268,7 +271,13 @@
     coursePickupIndex: 0,
     targetObjectives: [],
     finishFailed: false,
+    lastClearBonus: 0,
     lastTimeBonus: 0,
+    avoidStreak: 0,
+    bestAvoidStreak: 0,
+    successfulJumps: 0,
+    clearedObstacleThisJump: false,
+    scoreBreakdown: null,
     nextSpawn: 440,
     sceneryOffset: 0,
     elapsed: 0,
@@ -410,6 +419,31 @@
     return "RAMP & FINISH: Try SPACE on the ramp, then roll through the checkered finish.";
   }
 
+  function createScoreBreakdown() {
+    return {
+      distance: 0,
+      avoidance: 0,
+      streakBonus: 0,
+      balance: 0,
+      jumps: 0,
+      targets: 0,
+      clear: 0,
+      timeBonus: 0,
+      pickups: 0
+    };
+  }
+
+  function addScore(points, category) {
+    if (points > 0) {
+      state.score += points;
+      if (category && state.scoreBreakdown && Object.prototype.hasOwnProperty.call(state.scoreBreakdown, category)) {
+        state.scoreBreakdown[category] += points;
+      }
+    } else if (points < 0) {
+      state.score = Math.max(0, state.score + points);
+    }
+  }
+
   function createTargetObjectives() {
     if (state.level !== 4) return [];
     return ultimateTargetZones.map(zone => ({
@@ -456,7 +490,13 @@
     state.coursePickupIndex = 0;
     state.targetObjectives = createTargetObjectives();
     state.finishFailed = false;
+    state.lastClearBonus = 0;
     state.lastTimeBonus = 0;
+    state.avoidStreak = 0;
+    state.bestAvoidStreak = 0;
+    state.successfulJumps = 0;
+    state.clearedObstacleThisJump = false;
+    state.scoreBreakdown = createScoreBreakdown();
     state.nextSpawn = 440;
     state.elapsed = 0;
     state.invulnerable = 0;
@@ -524,8 +564,17 @@
     const balanceState = state.balance > 65 ? "stable" : state.balance > 30 ? "warning" : "critical";
     const balanceStatus = balanceState === "stable" ? "STABLE" : balanceState === "warning" ? "WARNING" : "CRITICAL";
     ui.levelChip.innerHTML = `LEVEL ${String(state.level + 1).padStart(2, "0")} <span>•</span> ${level.name.toUpperCase()}`;
-    ui.distance.textContent = `${Math.floor(state.distance / 10)} m`;
+    const coveredMeters = Math.floor(state.distance / 10);
+    const targetMeters = Math.floor(level.target / 10);
+    ui.distance.textContent = `${coveredMeters} / ${targetMeters} m`;
+    ui.hudDistance.textContent = String(coveredMeters);
+    ui.hudTarget.textContent = `/ ${targetMeters}m`;
     ui.score.textContent = String(Math.floor(state.score)).padStart(6, "0");
+    const nextStreakBonus = state.avoidStreak >= 1 ? Math.min(120, state.avoidStreak * 15) : 0;
+    ui.streak.textContent = state.avoidStreak > 0
+      ? `STREAK ${state.avoidStreak}x (+${nextStreakBonus})`
+      : "STREAK 0x";
+    ui.streak.classList.toggle("is-active", state.avoidStreak >= 2);
     ui.timer.innerHTML = `${Math.max(0, state.timeLeft).toFixed(1)}<span>s</span>`;
     ui.timer.style.color = state.timeLeft < 10 ? "#ff855e" : "";
     ui.speed.textContent = String(Math.round(state.speed * WORLD_SPEED_TO_KMH));
@@ -697,6 +746,9 @@
 
   function selectLevel(index) {
     if (!Number.isInteger(index) || index < 0 || index >= levels.length || !isLevelUnlocked(index)) return;
+    if (state.mode === "victory" || state.mode === "gameover") {
+      state.score = 0;
+    }
     state.level = index;
     state.mode = "ready";
     if (state.lives <= 0) state.lives = 3;
@@ -1054,7 +1106,24 @@
         changeBalance(-landingPenalty);
         setPlayerAnimation("landing", 0.28);
         spawnDustBurst(8, 0.9);
-        if (state.balance <= 0) triggerWipeout();
+        if (state.balance <= 0) {
+          state.clearedObstacleThisJump = false;
+          triggerWipeout();
+        } else {
+          state.successfulJumps += 1;
+          const jumpPoints = landingPenalty < 2.5 ? 35 : 20;
+          addScore(jumpPoints, "jumps");
+          if (!state.clearedObstacleThisJump) {
+            spawnImpactEffect(
+              state.playerX,
+              ROAD_BOTTOM - 32,
+              0,
+              0,
+              landingPenalty < 2.5 ? `CLEAN JUMP +${jumpPoints}` : `LAND +${jumpPoints}`
+            );
+          }
+          state.clearedObstacleThisJump = false;
+        }
       }
       return;
     }
@@ -1086,6 +1155,7 @@
     playTone(125, 0.22, "sawtooth");
     state.fallDirection = state.steerInput || Math.sign(state.lean) || 1;
     state.jumpTime = 0;
+    state.clearedObstacleThisJump = false;
     setPlayerAnimation("falling", 0.72);
     spawnDustBurst(12, 1.15);
     state.playerVelocityX = 0;
@@ -1093,7 +1163,8 @@
     state.balance = 55;
     state.invulnerable = 1.6;
     state.combo = 1;
-    state.score = Math.max(0, state.score - 120);
+    state.avoidStreak = 0;
+    addScore(-120);
     if (state.lives <= 0) {
       state.mode = "gameover";
       state.speed = 0;
@@ -1144,9 +1215,9 @@
           if (objective.progress >= 1) {
             objective.achieved = true;
             objective.inZone = false;
-            state.score += 450;
+            addScore(450, "targets");
             playTone(784, 0.12, "triangle");
-            spawnImpactEffect(state.playerX, ROAD_BOTTOM - 72, 0, 0, `${objective.shortLabel} CLEAR!`);
+            spawnImpactEffect(state.playerX, ROAD_BOTTOM - 72, 0, 0, `${objective.shortLabel} +450`);
           }
         } else {
           objective.progress = Math.max(0, objective.progress - dt * 0.45);
@@ -1171,8 +1242,12 @@
   }
 
   function completeLevel() {
-    state.lastTimeBonus = 500 + Math.floor(Math.max(0, state.timeLeft) * 10);
-    state.score += state.lastTimeBonus;
+    const clearBonus = 300 + state.level * 100;
+    const timeBonus = Math.floor(Math.max(0, state.timeLeft) * 25);
+    state.lastClearBonus = clearBonus;
+    state.lastTimeBonus = timeBonus;
+    addScore(clearBonus, "clear");
+    addScore(timeBonus, "timeBonus");
     state.completedLevels.add(state.level);
     state.mode = state.level === levels.length - 1 ? "victory" : "levelComplete";
     state.speed = 0;
@@ -1187,6 +1262,38 @@
       setTimeout(() => playTone(783.99, 0.18, "triangle"), 220);
     }
     updateInterface();
+  }
+
+  function awardObstacleAvoidance(obstacle, x, y, jumpedOver) {
+    if (obstacle.avoided) return;
+    obstacle.avoided = true;
+    if (obstacle.kind === "ramp") {
+      if (jumpedOver) {
+        addScore(35, "jumps");
+        state.combo = Math.min(5, state.combo + 0.25);
+        state.clearedObstacleThisJump = true;
+        spawnImpactEffect(x, y, 0, 0, "RAMP CLEAR +35");
+      }
+      return;
+    }
+
+    state.avoidStreak += 1;
+    state.bestAvoidStreak = Math.max(state.bestAvoidStreak, state.avoidStreak);
+    const basePoints = jumpedOver ? 40 : 25;
+    const streakBonus = state.avoidStreak >= 2 ? Math.min(120, (state.avoidStreak - 1) * 15) : 0;
+    addScore(basePoints, "avoidance");
+    if (streakBonus > 0) addScore(streakBonus, "streakBonus");
+    state.combo = Math.min(5, state.combo + 0.25);
+
+    if (jumpedOver) {
+      state.clearedObstacleThisJump = true;
+      const label = streakBonus > 0 ? `CLEAN +${basePoints} · +${streakBonus}` : `CLEAN +${basePoints}`;
+      spawnImpactEffect(x, y, 0, 0, label);
+    } else if (streakBonus > 0) {
+      spawnImpactEffect(x, y, 0, 0, `DODGE +${basePoints} · ${state.avoidStreak}x`);
+    } else {
+      spawnImpactEffect(x, y, 0, 0, `DODGE +${basePoints}`);
+    }
   }
 
   function advanceLevel() {
@@ -1223,7 +1330,7 @@
       return;
     }
     const level = currentLevel();
-    state.timeLeft -= dt;
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
     state.invulnerable = Math.max(0, state.invulnerable - dt);
     const recovering = state.playerAnimation === "falling";
     state.crouching = !recovering && (keys.has("arrowdown") || keys.has("s"));
@@ -1245,7 +1352,7 @@
       (state.level === 2 ? speedRushBoostActive : speed >= level.speed * 0.88 || speedRushBoostActive);
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
-    state.score += speed * dt * 0.055;
+    addScore(speed * dt * 0.06, "distance");
 
     const steer = recovering ? 0 : (keys.has("arrowright") || keys.has("d") ? 1 : 0) - (keys.has("arrowleft") || keys.has("a") ? 1 : 0);
     state.steerInput = steer;
@@ -1265,6 +1372,10 @@
     state.bodyLean += (targetBodyLean - state.bodyLean) * Math.min(1, dt * 10);
     state.collisionKick *= Math.exp(-dt * 5);
     updateBalance(dt, level);
+    if (!recovering && state.balance >= 65) {
+      const balanceRate = state.balance >= 85 ? 16 : 9;
+      addScore(balanceRate * dt, "balance");
+    }
     updateTargetObjectives(dt);
 
     spawnObjects();
@@ -1282,24 +1393,30 @@
         if (!contact.clearsObstacle) {
           state.jumpDuration = 0.58;
           state.jumpTime = 0.58;
+          state.clearedObstacleThisJump = false;
           setPlayerAnimation("jumping", state.jumpDuration);
           changeBalance(-2);
           spawnImpactEffect(projection.x, effectY, 0, 0, "RAMP BOOST");
         } else {
-          state.score += 35;
-          state.combo = Math.min(5, state.combo + 0.25);
-          spawnImpactEffect(projection.x, effectY, 0, 0, "RAMP CLEAR");
+          awardObstacleAvoidance(obstacle, projection.x, effectY, true);
         }
       } else if (contact.clearsObstacle) {
-        state.score += 35;
-        state.combo = Math.min(5, state.combo + 0.25);
-        spawnImpactEffect(projection.x, effectY, 0, 0, "CLEAN +35");
+        awardObstacleAvoidance(obstacle, projection.x, effectY, true);
       } else {
         changeBalance(-spec.damage);
-        state.score = Math.max(0, state.score - 40 - spec.severity * 15);
+        addScore(-(40 + spec.severity * 15));
         state.combo = 1;
+        state.avoidStreak = 0;
         spawnImpactEffect(projection.x, effectY, spec.damage, spec.severity, `-${spec.damage} BAL`);
         if (state.balance <= 0) triggerWipeout();
+      }
+    }
+    for (const obstacle of state.obstacles) {
+      if (obstacle.hit || obstacle.avoided || state.invulnerable > 0) continue;
+      const spec = obstacleSpecs[obstacle.kind];
+      if (state.distance - obstacle.distance > spec.depth / 2 + PLAYER_COLLISION_HALF_DEPTH) {
+        const projection = projectObstacle(obstacle);
+        awardObstacleAvoidance(obstacle, projection.x, projection.y - 26, false);
       }
     }
     state.obstacles = state.obstacles.filter(item => item.distance - state.distance > -80);
@@ -1309,7 +1426,7 @@
       if (!pickup.collected && Math.abs(approach) < 28 && Math.abs(state.playerX - pickup.x) < 42) {
         pickup.collected = true;
         playTone(720, 0.1, "triangle");
-        state.score += 100 * state.combo;
+        addScore(100 * state.combo, "pickups");
         changeBalance(8);
       }
     }
@@ -2292,6 +2409,15 @@
     ctx.fillStyle = "#c0c6d0";
     ctx.font = "14px 'Space Grotesk', sans-serif";
     ctx.fillText(subtitle, WIDTH / 2, 283);
+    if (state.mode === "levelComplete") {
+      ctx.fillStyle = "#65e8dc";
+      ctx.font = "500 11px 'DM Mono', monospace";
+      ctx.fillText(
+        `CLEAR +${state.lastClearBonus}  •  TIME BONUS +${state.lastTimeBonus}  •  BEST STREAK ${state.bestAvoidStreak}x`,
+        WIDTH / 2,
+        308
+      );
+    }
     ctx.fillStyle = "#d7fb5b";
     ctx.font = "10px 'DM Mono', monospace";
     const nextLevelName = state.level < levels.length - 1
@@ -2302,7 +2428,7 @@
       : state.mode === "paused"
         ? "ENTER / ESC TO CONTINUE"
         : state.mode === "gameover" ? "PRESS ENTER OR CLICK TRY AGAIN" : "PRESS ENTER OR CLICK START RUN";
-    ctx.fillText(prompt, WIDTH / 2, 328);
+    ctx.fillText(prompt, WIDTH / 2, state.mode === "levelComplete" ? 338 : 328);
   }
 
   function render() {
@@ -2339,6 +2465,7 @@
     if (state.mode === "playing" && state.jumpTime <= 0 && state.playerAnimation !== "falling") {
       state.jumpDuration = 0.68;
       state.jumpTime = 0.68;
+      state.clearedObstacleThisJump = false;
       setPlayerAnimation("jumping", 0.68);
       playTone(360, 0.07, "sine");
     }
