@@ -248,62 +248,213 @@
 
   function drawBackground() {
     const levelIndex = state.level;
-    const skies = ["#f3a681", "#e79a87", "#7d7892", "#71869b", "#253859"];
-    const horizon = ["#d88377", "#b66f77", "#555970", "#506476", "#304063"];
+    const skies = ["#f2b28f", "#e9a293", "#8d94a9", "#94b2bc", "#31466d"];
+    const horizon = ["#d88479", "#ba7180", "#626d87", "#536e80", "#3b4b70"];
     const sky = ctx.createLinearGradient(0, 0, 0, ROAD_TOP);
     sky.addColorStop(0, skies[levelIndex]);
     sky.addColorStop(1, horizon[levelIndex]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, WIDTH, ROAD_TOP + 1);
 
+    drawClouds();
     const sunX = levelIndex === 4 ? 730 : 735;
-    ctx.fillStyle = levelIndex === 4 ? "#ff7197" : "#ffddab";
+    ctx.fillStyle = levelIndex === 4 ? "#ff7197" : "#ffe1ad";
     ctx.globalAlpha = 0.8;
     ctx.beginPath();
-    ctx.arc(sunX, 114, levelIndex === 4 ? 36 : 45, 0, Math.PI * 2);
+    ctx.arc(sunX, 112, levelIndex === 4 ? 36 : 45, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
 
     drawSkyline();
+    drawTrees();
+    drawStreetLights();
+    drawRamps();
+    drawParkFence();
+
     ctx.fillStyle = "#344252";
     ctx.fillRect(0, ROAD_TOP - 3, WIDTH, 9);
     const road = ctx.createLinearGradient(0, ROAD_TOP, 0, HEIGHT);
-    road.addColorStop(0, "#39424e");
-    road.addColorStop(1, "#1c2431");
+    road.addColorStop(0, levelIndex === 4 ? "#344052" : "#45515d");
+    road.addColorStop(0.55, "#303b49");
+    road.addColorStop(1, "#202a38");
     ctx.fillStyle = road;
     ctx.fillRect(0, ROAD_TOP + 6, WIDTH, HEIGHT - ROAD_TOP);
 
-    ctx.fillStyle = levelIndex === 4 ? "#f65e83" : "#f2ca99";
-    ctx.fillRect(0, ROAD_TOP + 3, WIDTH, 3);
-    ctx.globalAlpha = 0.28;
-    for (let x = -state.sceneryOffset; x < WIDTH; x += 150) {
-      ctx.fillStyle = "#d5d9d8";
-      ctx.fillRect(x, ROAD_TOP + 22, 70, 2);
-      ctx.fillRect(x + 33, ROAD_TOP + 31, 35, 2);
-    }
-    ctx.globalAlpha = 1;
+    drawTrackMarkings();
     ctx.fillStyle = "#65717b";
     ctx.fillRect(0, ROAD_BOTTOM, WIDTH, 3);
     ctx.fillStyle = "#252e3a";
     ctx.fillRect(0, ROAD_BOTTOM + 3, WIDTH, HEIGHT - ROAD_BOTTOM);
   }
 
+  function drawClouds() {
+    const offset = (state.distance * 0.035) % 310;
+    ctx.fillStyle = "rgba(255, 242, 222, .16)";
+    for (let i = -1; i < 5; i += 1) {
+      const x = i * 310 - offset + 55;
+      const y = 66 + (i % 3) * 29;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 35, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 21, y - 5, 23, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 42, y, 32, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function drawSkyline() {
     const speedFactor = state.level === 4 ? 0.2 : 0.13;
-    const offset = (state.distance * speedFactor) % 122;
+    const offset = (state.distance * speedFactor) % 142;
     const baseY = ROAD_TOP - 5;
-    for (let i = -1; i < 10; i += 1) {
-      const x = i * 122 - offset;
-      const height = 60 + ((i * 37 + 90) % 105);
-      ctx.fillStyle = state.level === 4 ? (i % 2 ? "#273751" : "#31405a") : (i % 2 ? "#7a6970" : "#657078");
-      ctx.fillRect(x, baseY - height, 84, height);
-      ctx.fillStyle = state.level === 4 ? "#ff668433" : "#ffe1aa3d";
-      for (let row = 0; row < Math.floor(height / 18); row += 1) {
-        for (let col = 0; col < 3; col += 1) {
-          ctx.fillRect(x + 12 + col * 21, baseY - height + 12 + row * 18, 5, 6);
+    const night = state.level === 4;
+    const palette = night
+      ? ["#293650", "#34435c", "#25344d", "#3a3b59"]
+      : ["#a46e6b", "#896c72", "#6f7a83", "#ac7d70"];
+    for (let i = -1; i < 9; i += 1) {
+      const x = i * 142 - offset;
+      const seed = Math.abs(i * 37 + 90);
+      const height = 67 + (seed % 94);
+      const width = 91 + (seed % 25);
+      const roofY = baseY - height;
+      ctx.fillStyle = palette[seed % palette.length];
+      ctx.fillRect(x, roofY, width, height);
+      ctx.fillStyle = night ? "#202b42" : "#776b75";
+      if (i % 3 === 0) {
+        ctx.fillRect(x + 12, roofY - 13, width - 24, 13);
+        ctx.fillRect(x + width * 0.58, roofY - 23, 8, 10);
+      } else if (i % 3 === 1) {
+        ctx.beginPath();
+        ctx.moveTo(x, roofY);
+        ctx.lineTo(x + width / 2, roofY - 14);
+        ctx.lineTo(x + width, roofY);
+        ctx.fill();
+      }
+      ctx.fillStyle = night ? "rgba(255, 112, 159, .62)" : "rgba(255, 226, 173, .48)";
+      for (let row = 0; row < Math.floor(height / 17); row += 1) {
+        for (let col = 0; col < Math.floor((width - 20) / 21); col += 1) {
+          ctx.fillRect(x + 11 + col * 21, roofY + 12 + row * 17, 7, 8);
         }
       }
     }
+  }
+
+  function drawTrees() {
+    const offset = (state.distance * 0.27) % 178;
+    const night = state.level === 4;
+    for (let i = -1; i < 7; i += 1) {
+      const x = i * 178 - offset + 58;
+      const base = ROAD_TOP - 8;
+      const height = 37 + (i % 3) * 8;
+      ctx.fillStyle = night ? "#263b42" : "#38584f";
+      ctx.fillRect(x - 3, base - height * 0.42, 6, height * 0.42);
+      ctx.fillStyle = night ? "#356356" : (i % 2 ? "#5d815c" : "#6f8b61");
+      ctx.beginPath();
+      ctx.arc(x, base - height * 0.67, height * 0.34, 0, Math.PI * 2);
+      ctx.arc(x - height * 0.21, base - height * 0.53, height * 0.24, 0, Math.PI * 2);
+      ctx.arc(x + height * 0.22, base - height * 0.52, height * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = night ? "rgba(215, 251, 91, .55)" : "rgba(230, 235, 169, .36)";
+      ctx.beginPath();
+      ctx.arc(x - 6, base - height * 0.72, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawStreetLights() {
+    const offset = (state.distance * 0.42) % 276;
+    const night = state.level === 4;
+    for (let i = -1; i < 5; i += 1) {
+      const x = i * 276 - offset + 145;
+      const top = 198 + (i % 2) * 17;
+      ctx.strokeStyle = night ? "#40506b" : "#545966";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, ROAD_TOP - 5);
+      ctx.lineTo(x, top);
+      ctx.quadraticCurveTo(x, top - 8, x + 17, top - 8);
+      ctx.stroke();
+      ctx.fillStyle = night ? "#ff83a0" : "#ffe5b1";
+      ctx.shadowColor = night ? "#ff6688" : "#ffe5b1";
+      ctx.shadowBlur = night ? 13 : 7;
+      ctx.beginPath();
+      ctx.ellipse(x + 18, top - 8, 8, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawRamps() {
+    const offset = (state.distance * 0.58) % 720;
+    for (let i = -1; i < 3; i += 1) {
+      const x = i * 720 - offset + 92;
+      const y = ROAD_TOP - 7;
+      ctx.fillStyle = state.level === 4 ? "#424461" : "#62717a";
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 15, y - 4, x + 36, y - 30);
+      ctx.lineTo(x + 105, y - 30);
+      ctx.lineTo(x + 105, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = state.level === 4 ? "#ff7794" : "#e4c47f";
+      ctx.fillRect(x + 36, y - 32, 72, 3);
+      ctx.strokeStyle = "rgba(235, 239, 230, .32)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 18, y - 7);
+      ctx.quadraticCurveTo(x + 31, y - 17, x + 43, y - 27);
+      ctx.stroke();
+    }
+  }
+
+  function drawParkFence() {
+    const offset = (state.distance * 0.66) % 64;
+    const railY = ROAD_TOP - 18;
+    ctx.strokeStyle = state.level === 4 ? "rgba(255, 118, 151, .62)" : "rgba(242, 222, 187, .68)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, railY);
+    ctx.lineTo(WIDTH, railY);
+    ctx.moveTo(0, railY - 10);
+    ctx.lineTo(WIDTH, railY - 10);
+    ctx.stroke();
+    ctx.fillStyle = "#505b64";
+    for (let x = -offset; x < WIDTH; x += 64) {
+      ctx.fillRect(x, railY - 16, 3, 18);
+    }
+  }
+
+  function drawTrackMarkings() {
+    const offset = (state.distance * 0.92) % 132;
+    const trim = state.level === 4 ? "#ff6587" : "#d7fb5b";
+    ctx.fillStyle = trim;
+    ctx.fillRect(0, ROAD_TOP + 3, WIDTH, 3);
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = "#d5ddd9";
+    for (const y of [355, 410, 465]) {
+      for (let x = -offset; x < WIDTH; x += 132) {
+        ctx.fillRect(x, y, 70, 3);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "rgba(215, 251, 91, .14)";
+    ctx.fillRect(0, ROAD_TOP + 12, WIDTH, 5);
+    ctx.fillRect(0, ROAD_BOTTOM - 13, WIDTH, 5);
+    ctx.fillStyle = "rgba(240, 244, 238, .16)";
+    for (let x = -((state.distance * 0.72) % 44); x < WIDTH; x += 44) {
+      ctx.fillRect(x, ROAD_TOP + 8, 19, 2);
+      ctx.fillRect(x + 17, ROAD_BOTTOM - 7, 19, 2);
+    }
+
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    ctx.fillStyle = "#aebac0";
+    for (let x = -((state.distance * 0.48) % 96); x < WIDTH; x += 96) {
+      ctx.fillRect(x, ROAD_TOP + 44, 2, 2);
+      ctx.fillRect(x + 28, ROAD_TOP + 72, 2, 2);
+      ctx.fillRect(x + 66, ROAD_TOP + 111, 2, 2);
+    }
+    ctx.restore();
   }
 
   function drawObstacle(obstacle) {
