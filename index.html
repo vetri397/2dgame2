@@ -60,26 +60,31 @@
           <div class="level-chip" id="levelChip">LEVEL 01 <span>•</span> BOARDWALK</div>
           <div class="distance-chip"><span class="distance-icon">↗</span><span id="distanceReadout">0 m</span></div>
         </div>
-        <div class="progress-track" aria-label="Level progress">
+        <div class="progress-track" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-fill" id="progressFill"></div>
           <span class="progress-marker"></span>
         </div>
         <div class="hud-row">
           <div class="hud-stat">
-            <span class="hud-label">SCORE</span>
+            <span class="hud-label"><i aria-hidden="true">✦</i>SCORE</span>
             <strong id="scoreReadout">000000</strong>
           </div>
           <div class="hud-stat timer-stat">
-            <span class="hud-label">TIME LEFT</span>
+            <span class="hud-label"><i aria-hidden="true">◷</i>TIME LEFT</span>
             <strong id="timerReadout">45.0<span>s</span></strong>
           </div>
+          <div class="hud-stat speed-stat">
+            <span class="hud-label"><i aria-hidden="true">➤</i>SPEED</span>
+            <strong><span id="speedReadout">0</span><small>KM/H</small></strong>
+          </div>
           <div class="hud-stat lives-stat">
-            <span class="hud-label">WIPEOUTS</span>
-            <strong id="livesReadout" aria-label="3 lives">● ● ●</strong>
+            <span class="hud-label"><i aria-hidden="true">♥</i>LIVES</span>
+            <strong id="livesReadout" aria-label="3 lives">♥ ♥ ♥</strong>
           </div>
           <div class="balance-stat">
-            <div class="balance-copy"><span class="hud-label">BOARD BALANCE</span><strong id="balanceLabel">STEADY</strong></div>
-            <div class="balance-track"><div class="balance-fill" id="balanceFill"></div><span class="balance-center"></span></div>
+            <div class="balance-copy"><span class="hud-label"><i aria-hidden="true">⌁</i>BALANCE</span><strong id="balancePercent">100%</strong></div>
+            <div class="balance-track" role="progressbar" aria-label="Board balance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="balance-fill" id="balanceFill"></div><span class="balance-center"></span></div>
+            <span class="balance-status" id="balanceLabel">STEADY</span>
           </div>
         </div>
         <div class="controls-row" aria-label="Game controls">

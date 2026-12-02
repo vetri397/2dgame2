@@ -8,9 +8,11 @@
     distance: document.getElementById("distanceReadout"),
     score: document.getElementById("scoreReadout"),
     timer: document.getElementById("timerReadout"),
+    speed: document.getElementById("speedReadout"),
     lives: document.getElementById("livesReadout"),
     balance: document.getElementById("balanceFill"),
     balanceLabel: document.getElementById("balanceLabel"),
+    balancePercent: document.getElementById("balancePercent"),
     progress: document.getElementById("progressFill"),
     levelList: document.getElementById("levelList"),
     playButton: document.getElementById("playButton"),
@@ -33,6 +35,7 @@
   const HEIGHT = canvas.height;
   const ROAD_TOP = 305;
   const ROAD_BOTTOM = 510;
+  const WORLD_SPEED_TO_KMH = 0.36;
   const levels = [
     { name: "Boardwalk", speed: 245, target: 5400, time: 48, gap: [590, 790], balance: 1 },
     { name: "Downtown", speed: 280, target: 6100, time: 45, gap: [520, 700], balance: 1.15 },
@@ -47,6 +50,7 @@
     level: 0,
     distance: 0,
     score: 0,
+    speed: 0,
     timeLeft: levels[0].time,
     lives: 3,
     balance: 100,
@@ -74,6 +78,7 @@
   function resetLevel() {
     const level = currentLevel();
     state.distance = 0;
+    state.speed = 0;
     state.timeLeft = level.time;
     state.balance = 100;
     state.playerX = 285;
@@ -101,9 +106,16 @@
   }
 
   function pauseRun() {
-    if (state.mode === "playing") state.mode = "paused";
-    else if (state.mode === "paused") state.mode = "playing";
-    updateButton();
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      state.speed = 0;
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      state.speed = currentLevel().speed;
+    } else {
+      return;
+    }
+    updateInterface();
   }
 
   function updateButton() {
@@ -136,12 +148,16 @@
     ui.score.textContent = String(Math.floor(state.score)).padStart(6, "0");
     ui.timer.innerHTML = `${Math.max(0, state.timeLeft).toFixed(1)}<span>s</span>`;
     ui.timer.style.color = state.timeLeft < 10 ? "#ff855e" : "";
-    ui.lives.textContent = `${"● ".repeat(state.lives)}${"○ ".repeat(3 - state.lives)}`.trim();
-    ui.lives.setAttribute("aria-label", `${state.lives} wipeouts remaining`);
+    ui.speed.textContent = String(Math.round(state.speed * WORLD_SPEED_TO_KMH));
+    ui.lives.textContent = `${"♥ ".repeat(state.lives)}${"♡ ".repeat(3 - state.lives)}`.trim();
+    ui.lives.setAttribute("aria-label", `${state.lives} lives remaining`);
     ui.balance.style.width = `${Math.max(0, state.balance)}%`;
+    ui.balancePercent.textContent = `${Math.round(Math.max(0, state.balance))}%`;
+    ui.balance.parentElement.setAttribute("aria-valuenow", String(Math.round(Math.max(0, state.balance))));
     ui.balanceLabel.textContent = state.balance > 65 ? "STEADY" : state.balance > 30 ? "WOBBLY" : "HANG ON";
     ui.balanceLabel.style.color = state.balance > 65 ? "" : state.balance > 30 ? "#ffc866" : "#ff855e";
     ui.progress.style.width = `${progress * 100}%`;
+    ui.progress.parentElement.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
     Array.from(ui.levelList.children).forEach((item, index) => {
       const completed = state.completedLevels.has(index);
       item.classList.toggle("is-active", index === state.level);
@@ -270,7 +286,10 @@
     state.invulnerable = 1.6;
     state.combo = 1;
     state.score = Math.max(0, state.score - 120);
-    if (state.lives <= 0) state.mode = "gameover";
+    if (state.lives <= 0) {
+      state.mode = "gameover";
+      state.speed = 0;
+    }
     updateInterface();
   }
 
@@ -278,6 +297,7 @@
     state.score += 500 + Math.floor(state.timeLeft * 10);
     state.completedLevels.add(state.level);
     state.mode = state.level === levels.length - 1 ? "victory" : "levelComplete";
+    state.speed = 0;
     updateInterface();
   }
 
@@ -294,12 +314,16 @@
 
   function update(dt) {
     state.elapsed += dt;
-    if (state.mode !== "playing") return;
+    if (state.mode !== "playing") {
+      state.speed = 0;
+      return;
+    }
     const level = currentLevel();
     state.timeLeft -= dt;
     state.invulnerable = Math.max(0, state.invulnerable - dt);
     const braking = keys.has("ArrowDown") || keys.has("s");
     const speed = level.speed * (braking ? 0.72 : 1);
+    state.speed = speed;
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     state.score += speed * dt * 0.055;
@@ -344,7 +368,10 @@
     state.pickups = state.pickups.filter(item => !item.collected && item.distance - state.distance > -45);
 
     if (state.balance <= 0) triggerWipeout();
-    if (state.timeLeft <= 0) state.mode = "gameover";
+    if (state.timeLeft <= 0) {
+      state.mode = "gameover";
+      state.speed = 0;
+    }
     if (state.mode === "playing" && state.distance >= level.target) completeLevel();
     updateInterface();
   }
