@@ -1,0 +1,529 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const ui = {
+    levelChip: document.getElementById("levelChip"),
+    distance: document.getElementById("distanceReadout"),
+    score: document.getElementById("scoreReadout"),
+    timer: document.getElementById("timerReadout"),
+    lives: document.getElementById("livesReadout"),
+    balance: document.getElementById("balanceFill"),
+    balanceLabel: document.getElementById("balanceLabel"),
+    progress: document.getElementById("progressFill"),
+    levelList: document.getElementById("levelList"),
+    playButton: document.getElementById("playButton"),
+    playLabel: document.getElementById("playButtonLabel"),
+    buttonHint: document.getElementById("buttonHint"),
+    soundButton: document.getElementById("soundButton")
+  };
+
+  const WIDTH = canvas.width;
+  const HEIGHT = canvas.height;
+  const ROAD_TOP = 305;
+  const ROAD_BOTTOM = 510;
+  const levels = [
+    { name: "Boardwalk", speed: 245, target: 5400, time: 48, gap: [590, 790], balance: 1 },
+    { name: "Downtown", speed: 280, target: 6100, time: 45, gap: [520, 700], balance: 1.15 },
+    { name: "The Underpass", speed: 320, target: 6800, time: 43, gap: [460, 630], balance: 1.3 },
+    { name: "Rooftops", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
+    { name: "Neon Mile", speed: 400, target: 8000, time: 40, gap: [370, 520], balance: 1.7 }
+  ];
+  const keys = new Set();
+  let audioContext = null;
+  const state = {
+    mode: "ready",
+    level: 0,
+    distance: 0,
+    score: 0,
+    timeLeft: levels[0].time,
+    lives: 3,
+    balance: 100,
+    playerX: 285,
+    jumpTime: 0,
+    lean: 0,
+    obstacles: [],
+    pickups: [],
+    nextSpawn: 440,
+    sceneryOffset: 0,
+    elapsed: 0,
+    invulnerable: 0,
+    combo: 1,
+    muted: true,
+    lastFrame: 0
+  };
+
+  function currentLevel() {
+    return levels[state.level];
+  }
+
+  function resetLevel() {
+    const level = currentLevel();
+    state.distance = 0;
+    state.timeLeft = level.time;
+    state.balance = 100;
+    state.playerX = 285;
+    state.jumpTime = 0;
+    state.lean = 0;
+    state.obstacles = [];
+    state.pickups = [];
+    state.nextSpawn = 440;
+    state.elapsed = 0;
+    state.invulnerable = 0;
+    state.combo = 1;
+    updateInterface();
+  }
+
+  function beginRun() {
+    if (state.mode === "victory" || state.mode === "gameover") {
+      state.level = 0;
+      state.score = 0;
+      state.lives = 3;
+    }
+    resetLevel();
+    state.mode = "playing";
+    updateButton();
+  }
+
+  function pauseRun() {
+    if (state.mode === "playing") state.mode = "paused";
+    else if (state.mode === "paused") state.mode = "playing";
+    updateButton();
+  }
+
+  function updateButton() {
+    if (state.mode === "playing") {
+      ui.playLabel.textContent = "IN SESSION";
+      ui.buttonHint.textContent = "PRESS ESC TO PAUSE";
+    } else if (state.mode === "paused") {
+      ui.playLabel.textContent = "RESUME RUN";
+      ui.buttonHint.textContent = "PRESS ENTER TO CONTINUE";
+    } else if (state.mode === "levelComplete") {
+      ui.playLabel.textContent = state.level === levels.length - 1 ? "FINISH RUN" : "NEXT LEVEL";
+      ui.buttonHint.textContent = "PRESS ENTER TO KEEP ROLLING";
+    } else if (state.mode === "victory") {
+      ui.playLabel.textContent = "RUN IT BACK";
+      ui.buttonHint.textContent = "PRESS ENTER FOR A NEW RUN";
+    } else if (state.mode === "gameover") {
+      ui.playLabel.textContent = "TRY AGAIN";
+      ui.buttonHint.textContent = "PRESS ENTER TO RESET";
+    } else {
+      ui.playLabel.textContent = "START RUN";
+      ui.buttonHint.textContent = "PRESS ENTER TO ROLL";
+    }
+  }
+
+  function updateInterface() {
+    const level = currentLevel();
+    const progress = Math.min(1, state.distance / level.target);
+    ui.levelChip.innerHTML = `LEVEL ${String(state.level + 1).padStart(2, "0")} <span>•</span> ${level.name.toUpperCase()}`;
+    ui.distance.textContent = `${Math.floor(state.distance / 10)} m`;
+    ui.score.textContent = String(Math.floor(state.score)).padStart(6, "0");
+    ui.timer.innerHTML = `${Math.max(0, state.timeLeft).toFixed(1)}<span>s</span>`;
+    ui.timer.style.color = state.timeLeft < 10 ? "#ff855e" : "";
+    ui.lives.textContent = `${"● ".repeat(state.lives)}${"○ ".repeat(3 - state.lives)}`.trim();
+    ui.lives.setAttribute("aria-label", `${state.lives} wipeouts remaining`);
+    ui.balance.style.width = `${Math.max(0, state.balance)}%`;
+    ui.balanceLabel.textContent = state.balance > 65 ? "STEADY" : state.balance > 30 ? "WOBBLY" : "HANG ON";
+    ui.balanceLabel.style.color = state.balance > 65 ? "" : state.balance > 30 ? "#ffc866" : "#ff855e";
+    ui.progress.style.width = `${progress * 100}%`;
+    Array.from(ui.levelList.children).forEach((item, index) => {
+      item.classList.toggle("is-active", index === state.level);
+      item.classList.toggle("is-complete", index < state.level);
+      const label = item.querySelector(".level-state");
+      label.textContent = index < state.level ? "CLEAR" : index === state.level ? "NOW" : "LOCKED";
+    });
+    updateButton();
+  }
+
+  function randomBetween(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  function spawnObjects() {
+    const level = currentLevel();
+    while (state.distance + 900 >= state.nextSpawn) {
+      const laneX = randomBetween(170, 790);
+      const kind = Math.random() < 0.48 ? "barrier" : "cone";
+      state.obstacles.push({
+        distance: state.nextSpawn,
+        x: laneX,
+        kind,
+        width: kind === "barrier" ? 48 : 34,
+        hit: false
+      });
+      if (Math.random() < 0.68) {
+        state.pickups.push({ distance: state.nextSpawn + randomBetween(190, 310), x: randomBetween(190, 770), collected: false });
+      }
+      state.nextSpawn += randomBetween(level.gap[0], level.gap[1]);
+    }
+  }
+
+  function triggerWipeout() {
+    if (state.invulnerable > 0) return;
+    playTone(125, 0.22, "sawtooth");
+    state.lives -= 1;
+    state.balance = 55;
+    state.invulnerable = 1.6;
+    state.combo = 1;
+    state.score = Math.max(0, state.score - 120);
+    if (state.lives <= 0) state.mode = "gameover";
+    updateInterface();
+  }
+
+  function completeLevel() {
+    state.score += 500 + Math.floor(state.timeLeft * 10);
+    state.mode = state.level === levels.length - 1 ? "victory" : "levelComplete";
+    updateInterface();
+  }
+
+  function advanceLevel() {
+    if (state.mode === "levelComplete") {
+      state.level += 1;
+      resetLevel();
+      state.mode = "playing";
+    } else if (state.mode === "ready" || state.mode === "paused" || state.mode === "gameover" || state.mode === "victory") {
+      beginRun();
+    }
+    updateButton();
+  }
+
+  function update(dt) {
+    state.elapsed += dt;
+    if (state.mode !== "playing") return;
+    const level = currentLevel();
+    state.timeLeft -= dt;
+    state.invulnerable = Math.max(0, state.invulnerable - dt);
+    const braking = keys.has("ArrowDown") || keys.has("s");
+    const speed = level.speed * (braking ? 0.72 : 1);
+    state.distance += speed * dt;
+    state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
+    state.score += speed * dt * 0.055;
+
+    const steer = (keys.has("ArrowRight") || keys.has("d") ? 1 : 0) - (keys.has("ArrowLeft") || keys.has("a") ? 1 : 0);
+    state.playerX = Math.max(145, Math.min(815, state.playerX + steer * 360 * dt));
+    if (state.jumpTime > 0) state.jumpTime = Math.max(0, state.jumpTime - dt);
+
+    const balanceInput = (keys.has("x") ? 1 : 0) - (keys.has("z") ? 1 : 0);
+    const targetLean = balanceInput * 0.9;
+    state.lean += (targetLean - state.lean) * Math.min(1, dt * 8);
+    if (state.jumpTime > 0) {
+      const wobble = Math.sin(state.elapsed * 7.5 + state.distance * 0.015) * 0.68;
+      state.balance -= (4 + Math.abs(state.lean - wobble) * 12) * level.balance * dt;
+    } else {
+      state.balance = Math.min(100, state.balance + 13 * dt);
+    }
+
+    spawnObjects();
+    for (const obstacle of state.obstacles) {
+      const approach = obstacle.distance - state.distance;
+      if (!obstacle.hit && approach < 27 && approach > -28 && Math.abs(state.playerX - obstacle.x) < obstacle.width + 20) {
+        obstacle.hit = true;
+        if (state.jumpTime < 0.19) triggerWipeout();
+        else {
+          state.score += 35;
+          state.combo = Math.min(5, state.combo + 0.25);
+        }
+      }
+    }
+    state.obstacles = state.obstacles.filter(item => item.distance - state.distance > -80);
+
+    for (const pickup of state.pickups) {
+      const approach = pickup.distance - state.distance;
+      if (!pickup.collected && Math.abs(approach) < 28 && Math.abs(state.playerX - pickup.x) < 42) {
+        pickup.collected = true;
+        playTone(720, 0.1, "triangle");
+        state.score += 100 * state.combo;
+        state.balance = Math.min(100, state.balance + 8);
+      }
+    }
+    state.pickups = state.pickups.filter(item => !item.collected && item.distance - state.distance > -45);
+
+    if (state.balance <= 0) triggerWipeout();
+    if (state.timeLeft <= 0) state.mode = "gameover";
+    if (state.mode === "playing" && state.distance >= level.target) completeLevel();
+    updateInterface();
+  }
+
+  function drawBackground() {
+    const levelIndex = state.level;
+    const skies = ["#f3a681", "#e79a87", "#7d7892", "#71869b", "#253859"];
+    const horizon = ["#d88377", "#b66f77", "#555970", "#506476", "#304063"];
+    const sky = ctx.createLinearGradient(0, 0, 0, ROAD_TOP);
+    sky.addColorStop(0, skies[levelIndex]);
+    sky.addColorStop(1, horizon[levelIndex]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, WIDTH, ROAD_TOP + 1);
+
+    const sunX = levelIndex === 4 ? 730 : 735;
+    ctx.fillStyle = levelIndex === 4 ? "#ff7197" : "#ffddab";
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.arc(sunX, 114, levelIndex === 4 ? 36 : 45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    drawSkyline();
+    ctx.fillStyle = "#344252";
+    ctx.fillRect(0, ROAD_TOP - 3, WIDTH, 9);
+    const road = ctx.createLinearGradient(0, ROAD_TOP, 0, HEIGHT);
+    road.addColorStop(0, "#39424e");
+    road.addColorStop(1, "#1c2431");
+    ctx.fillStyle = road;
+    ctx.fillRect(0, ROAD_TOP + 6, WIDTH, HEIGHT - ROAD_TOP);
+
+    ctx.fillStyle = levelIndex === 4 ? "#f65e83" : "#f2ca99";
+    ctx.fillRect(0, ROAD_TOP + 3, WIDTH, 3);
+    ctx.globalAlpha = 0.28;
+    for (let x = -state.sceneryOffset; x < WIDTH; x += 150) {
+      ctx.fillStyle = "#d5d9d8";
+      ctx.fillRect(x, ROAD_TOP + 22, 70, 2);
+      ctx.fillRect(x + 33, ROAD_TOP + 31, 35, 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#65717b";
+    ctx.fillRect(0, ROAD_BOTTOM, WIDTH, 3);
+    ctx.fillStyle = "#252e3a";
+    ctx.fillRect(0, ROAD_BOTTOM + 3, WIDTH, HEIGHT - ROAD_BOTTOM);
+  }
+
+  function drawSkyline() {
+    const speedFactor = state.level === 4 ? 0.2 : 0.13;
+    const offset = (state.distance * speedFactor) % 122;
+    const baseY = ROAD_TOP - 5;
+    for (let i = -1; i < 10; i += 1) {
+      const x = i * 122 - offset;
+      const height = 60 + ((i * 37 + 90) % 105);
+      ctx.fillStyle = state.level === 4 ? (i % 2 ? "#273751" : "#31405a") : (i % 2 ? "#7a6970" : "#657078");
+      ctx.fillRect(x, baseY - height, 84, height);
+      ctx.fillStyle = state.level === 4 ? "#ff668433" : "#ffe1aa3d";
+      for (let row = 0; row < Math.floor(height / 18); row += 1) {
+        for (let col = 0; col < 3; col += 1) {
+          ctx.fillRect(x + 12 + col * 21, baseY - height + 12 + row * 18, 5, 6);
+        }
+      }
+    }
+  }
+
+  function drawObstacle(obstacle) {
+    const depth = obstacle.distance - state.distance;
+    const x = obstacle.x;
+    if (x < -100 || x > WIDTH + 100) return;
+    const y = ROAD_TOP + 30 + Math.max(0, Math.min(1, 1 - depth / 950)) * 100;
+    const scale = 0.65 + Math.max(0, Math.min(1, 1 - depth / 950)) * 0.35;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    if (obstacle.kind === "cone") {
+      ctx.fillStyle = "#ff855e";
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(17, 15);
+      ctx.lineTo(-17, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#f4d0aa";
+      ctx.fillRect(-12, 3, 24, 4);
+    } else {
+      ctx.fillStyle = "#e9c27e";
+      ctx.fillRect(-29, -17, 58, 31);
+      ctx.fillStyle = "#ed7959";
+      ctx.fillRect(-29, -5, 58, 8);
+      ctx.fillStyle = "#d3d9d8";
+      ctx.fillRect(-25, 14, 6, 8);
+      ctx.fillRect(19, 14, 6, 8);
+    }
+    ctx.restore();
+  }
+
+  function drawPickup(pickup) {
+    const depth = pickup.distance - state.distance;
+    const x = pickup.x;
+    if (x < -50 || x > WIDTH + 50) return;
+    const y = ROAD_TOP + 52 + Math.max(0, Math.min(1, 1 - depth / 950)) * 78;
+    const pulse = 1 + Math.sin(state.elapsed * 7 + depth) * 0.12;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = "#d7fb5b";
+    ctx.shadowColor = "#d7fb5b";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#344222";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("+", 0, 1);
+    ctx.restore();
+  }
+
+  function drawSkater() {
+    const jumping = state.jumpTime > 0;
+    const jumpProgress = jumping ? 1 - state.jumpTime / 0.68 : 0;
+    const jumpHeight = jumping ? Math.sin(jumpProgress * Math.PI) * 75 : 0;
+    const x = state.playerX;
+    const y = ROAD_BOTTOM - 21 - jumpHeight;
+    const flicker = state.invulnerable > 0 && Math.floor(state.elapsed * 14) % 2 === 0;
+    if (flicker) return;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(state.lean * 0.2);
+    ctx.fillStyle = "#10152155";
+    ctx.beginPath();
+    ctx.ellipse(0, 19 + jumpHeight * 0.25, 33 + jumpHeight * 0.16, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#d7fb5b";
+    ctx.fillRect(-27, 11, 54, 6);
+    ctx.fillStyle = "#1a202a";
+    ctx.beginPath();
+    ctx.arc(-17, 19, 4, 0, Math.PI * 2);
+    ctx.arc(17, 19, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#202430";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-5, 0);
+    ctx.lineTo(-14, 10);
+    ctx.moveTo(5, 0);
+    ctx.lineTo(13, 10);
+    ctx.stroke();
+    ctx.strokeStyle = "#f1d8be";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-7, -22);
+    ctx.lineTo(-15, -12);
+    ctx.lineTo(-22, -15);
+    ctx.moveTo(7, -22);
+    ctx.lineTo(14, -14);
+    ctx.lineTo(22, -17);
+    ctx.stroke();
+    ctx.fillStyle = "#e88c67";
+    ctx.fillRect(-11, -42, 22, 27);
+    ctx.fillStyle = "#f0d7bc";
+    ctx.beginPath();
+    ctx.arc(0, -51, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#272a35";
+    ctx.beginPath();
+    ctx.arc(1, -54, 11, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawOverlay() {
+    if (state.mode === "playing") return;
+    ctx.fillStyle = "rgba(12, 17, 27, .57)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    let title = "READY TO ROLL?";
+    let subtitle = "Dodge the blockers. Grab the glow. Stay balanced.";
+    if (state.mode === "paused") {
+      title = "TAKE A BREATHER";
+      subtitle = "Press Enter or Esc when you're ready.";
+    } else if (state.mode === "levelComplete") {
+      title = "SPOT CLEARED!";
+      subtitle = `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
+    } else if (state.mode === "victory") {
+      title = "FIVE FOR FIVE!";
+      subtitle = `You owned every spot. Final score: ${Math.floor(state.score).toLocaleString()}.`;
+    } else if (state.mode === "gameover") {
+      title = state.timeLeft <= 0 ? "TIME'S UP" : "WIPEOUT";
+      subtitle = "Every great run has a reset. Get back out there.";
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#d7fb5b";
+    ctx.font = "500 12px 'DM Mono', monospace";
+    ctx.fillText(`SKATE SPRINT  /  ${String(state.level + 1).padStart(2, "0")} — ${currentLevel().name.toUpperCase()}`, WIDTH / 2, 201);
+    ctx.fillStyle = "#f4f5f7";
+    ctx.font = "700 36px 'Space Grotesk', sans-serif";
+    ctx.fillText(title, WIDTH / 2, 248);
+    ctx.fillStyle = "#c0c6d0";
+    ctx.font = "14px 'Space Grotesk', sans-serif";
+    ctx.fillText(subtitle, WIDTH / 2, 283);
+    ctx.fillStyle = "#d7fb5b";
+    ctx.font = "10px 'DM Mono', monospace";
+    ctx.fillText(state.mode === "levelComplete" ? "PRESS ENTER FOR NEXT LEVEL" : state.mode === "paused" ? "ENTER / ESC TO CONTINUE" : "PRESS ENTER OR CLICK START RUN", WIDTH / 2, 328);
+  }
+
+  function render() {
+    drawBackground();
+    for (const pickup of state.pickups) drawPickup(pickup);
+    for (const obstacle of state.obstacles) drawObstacle(obstacle);
+    drawSkater();
+    drawOverlay();
+  }
+
+  function frame(timestamp) {
+    const dt = Math.min(0.04, state.lastFrame ? (timestamp - state.lastFrame) / 1000 : 0);
+    state.lastFrame = timestamp;
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  function jump() {
+    if (state.mode === "playing" && state.jumpTime <= 0) {
+      state.jumpTime = 0.68;
+      playTone(360, 0.07, "sine");
+    }
+  }
+
+  function playTone(frequency, duration, type) {
+    if (state.muted) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioContext) audioContext = new AudioContextClass();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.08, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration);
+  }
+
+  function onKeyDown(event) {
+    const key = event.key.toLowerCase();
+    if (["arrowleft", "arrowright", "arrowdown", " "].includes(key)) event.preventDefault();
+    keys.add(key);
+    if (event.repeat) return;
+    if (key === "enter") {
+      if (state.mode !== "playing") advanceLevel();
+    } else if (key === "escape") {
+      pauseRun();
+    } else if (key === " " || key === "arrowup" || key === "w") {
+      jump();
+    }
+  }
+
+  function onKeyUp(event) {
+    keys.delete(event.key.toLowerCase());
+  }
+
+  ui.playButton.addEventListener("click", () => {
+    if (state.mode === "playing") return;
+    advanceLevel();
+  });
+  ui.soundButton.addEventListener("click", () => {
+    state.muted = !state.muted;
+    ui.soundButton.setAttribute("aria-pressed", String(!state.muted));
+    ui.soundButton.textContent = state.muted ? "SOUND OFF" : "SOUND ON";
+  });
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", () => keys.clear());
+  updateInterface();
+  requestAnimationFrame(frame);
+})();

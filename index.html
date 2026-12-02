@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101523">
+  <title>Skate Sprint</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="wordmark" href="#" aria-label="Skate Sprint home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>SKATE<span class="brand-accent">SPRINT</span></span>
+      </a>
+      <div class="top-note"><span class="status-dot"></span> STREET SESSION <span class="top-divider">/</span> SOLO</div>
+      <button class="sound-button" id="soundButton" type="button" aria-pressed="false" title="Toggle sound effects">SOUND OFF</button>
+    </header>
+
+    <section class="game-layout" aria-label="Skate Sprint game">
+      <div class="game-column">
+        <div class="canvas-frame">
+          <canvas id="gameCanvas" width="960" height="540" aria-label="Skate Sprint game canvas"></canvas>
+          <div class="level-chip" id="levelChip">LEVEL 01 <span>•</span> BOARDWALK</div>
+          <div class="distance-chip"><span class="distance-icon">↗</span><span id="distanceReadout">0 m</span></div>
+        </div>
+        <div class="progress-track" aria-label="Level progress">
+          <div class="progress-fill" id="progressFill"></div>
+          <span class="progress-marker"></span>
+        </div>
+        <div class="hud-row">
+          <div class="hud-stat">
+            <span class="hud-label">SCORE</span>
+            <strong id="scoreReadout">000000</strong>
+          </div>
+          <div class="hud-stat timer-stat">
+            <span class="hud-label">TIME LEFT</span>
+            <strong id="timerReadout">45.0<span>s</span></strong>
+          </div>
+          <div class="hud-stat lives-stat">
+            <span class="hud-label">WIPEOUTS</span>
+            <strong id="livesReadout" aria-label="3 lives">● ● ●</strong>
+          </div>
+          <div class="balance-stat">
+            <div class="balance-copy"><span class="hud-label">BOARD BALANCE</span><strong id="balanceLabel">STEADY</strong></div>
+            <div class="balance-track"><div class="balance-fill" id="balanceFill"></div><span class="balance-center"></span></div>
+          </div>
+        </div>
+        <div class="controls-row" aria-label="Game controls">
+          <span><kbd>A</kbd><kbd>D</kbd> steer</span>
+          <span><kbd>SPACE</kbd> ollie</span>
+          <span><kbd>Z</kbd><kbd>X</kbd> balance in air</span>
+          <span><kbd>ESC</kbd> pause</span>
+        </div>
+      </div>
+
+      <aside class="side-panel">
+        <div class="panel-kicker">THE RUN</div>
+        <h1>Find your<br><span>flow state.</span></h1>
+        <p class="panel-description">Thread the line, pop over hazards, and keep your board under you. Five spots. One clean run.</p>
+
+        <div class="level-list" id="levelList" aria-label="Level progression">
+          <div class="level-item is-active"><span class="level-number">01</span><span class="level-name">Boardwalk</span><span class="level-state">NOW</span></div>
+          <div class="level-item"><span class="level-number">02</span><span class="level-name">Downtown</span><span class="level-state">LOCKED</span></div>
+          <div class="level-item"><span class="level-number">03</span><span class="level-name">The Underpass</span><span class="level-state">LOCKED</span></div>
+          <div class="level-item"><span class="level-number">04</span><span class="level-name">Rooftops</span><span class="level-state">LOCKED</span></div>
+          <div class="level-item"><span class="level-number">05</span><span class="level-name">Neon Mile</span><span class="level-state">LOCKED</span></div>
+        </div>
+
+        <div class="panel-footer">
+          <div class="session-tip"><span class="tip-icon">✳</span><span>Clean landings build your score multiplier.</span></div>
+          <button class="play-button" id="playButton" type="button">
+            <span id="playButtonLabel">START RUN</span><span class="button-arrow" aria-hidden="true">→</span>
+          </button>
+          <p class="button-hint" id="buttonHint">PRESS ENTER TO ROLL</p>
+        </div>
+      </aside>
+    </section>
+    <footer class="page-footer"><span>NO SHORTCUTS. JUST GOOD LINES.</span><span>BUILT FOR THE LONG WAY HOME <b>✳</b></span></footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
