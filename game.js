@@ -83,7 +83,13 @@
     crouching: false,
     playerAnimation: "skating",
     playerAnimationTimer: 0,
+    playerAnimationDuration: 0,
     fallDirection: 1,
+    speedBoostActive: false,
+    dustParticles: [],
+    motionTrails: [],
+    dustEmitTimer: 0,
+    trailEmitTimer: 0,
     collisionKick: 0,
     hitFlash: 0,
     screenShake: 0,
@@ -122,7 +128,13 @@
     state.crouching = false;
     state.playerAnimation = "skating";
     state.playerAnimationTimer = 0;
+    state.playerAnimationDuration = 0;
     state.fallDirection = 1;
+    state.speedBoostActive = false;
+    state.dustParticles = [];
+    state.motionTrails = [];
+    state.dustEmitTimer = 0;
+    state.trailEmitTimer = 0;
     state.collisionKick = 0;
     state.hitFlash = 0;
     state.screenShake = 0;
@@ -387,6 +399,98 @@
     state.impactEffects = state.impactEffects.filter(effect => effect.elapsed < effect.duration);
   }
 
+  function spawnDustBurst(count, intensity = 1) {
+    const originX = state.playerX - 18;
+    const originY = ROAD_BOTTOM - 7;
+    for (let i = 0; i < count; i += 1) {
+      const life = randomBetween(0.22, 0.46);
+      state.dustParticles.push({
+        x: originX + randomBetween(-8, 8),
+        y: originY + randomBetween(-3, 2),
+        vx: -randomBetween(12, 62) * intensity,
+        vy: -randomBetween(18, 54) * intensity,
+        size: randomBetween(1.5, 3.8) * intensity,
+        life,
+        maxLife: life,
+        color: Math.random() < 0.35 ? "#d7fb5b" : "#c2ccc8"
+      });
+    }
+    if (state.dustParticles.length > 48) state.dustParticles.splice(0, state.dustParticles.length - 48);
+  }
+
+  function updateSkateEffects(dt) {
+    for (const particle of state.dustParticles) {
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vy += 90 * dt;
+      particle.life -= dt;
+    }
+    state.dustParticles = state.dustParticles.filter(particle => particle.life > 0);
+
+    for (const trail of state.motionTrails) {
+      trail.x += trail.vx * dt;
+      trail.life -= dt;
+    }
+    state.motionTrails = state.motionTrails.filter(trail => trail.life > 0);
+
+    if (state.mode !== "playing") return;
+    const grounded = state.playerAnimation !== "jumping" &&
+      state.playerAnimation !== "falling" && state.jumpTime <= 0;
+    if (grounded && state.speed > 35) {
+      state.dustEmitTimer += dt;
+      while (state.dustEmitTimer >= 0.1) {
+        state.dustEmitTimer -= 0.1;
+        spawnDustBurst(2, 0.55);
+      }
+    } else {
+      state.dustEmitTimer = 0;
+    }
+
+    if (state.speedBoostActive) {
+      state.trailEmitTimer += dt;
+      while (state.trailEmitTimer >= 0.035) {
+        state.trailEmitTimer -= 0.035;
+        state.motionTrails.push({
+          x: state.playerX - randomBetween(24, 34),
+          y: ROAD_BOTTOM - randomBetween(8, 13),
+          vx: -randomBetween(55, 105),
+          length: randomBetween(12, 27),
+          width: randomBetween(1, 2.4),
+          life: 0.17,
+          maxLife: 0.17,
+          color: Math.random() < 0.7 ? "#d7fb5b" : "#ffffff"
+        });
+      }
+      if (state.motionTrails.length > 20) state.motionTrails.splice(0, state.motionTrails.length - 20);
+    } else {
+      state.trailEmitTimer = 0;
+    }
+  }
+
+  function drawSkateEffects() {
+    ctx.save();
+    for (const trail of state.motionTrails) {
+      const fade = trail.life / trail.maxLife;
+      ctx.globalAlpha = fade * 0.38;
+      ctx.strokeStyle = trail.color;
+      ctx.lineWidth = trail.width;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(trail.x, trail.y);
+      ctx.lineTo(trail.x - trail.length * fade, trail.y + 1);
+      ctx.stroke();
+    }
+    for (const particle of state.dustParticles) {
+      const fade = particle.life / particle.maxLife;
+      ctx.globalAlpha = fade * 0.62;
+      ctx.fillStyle = particle.color;
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.size * fade, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function spawnObjects() {
     const level = currentLevel();
     while (state.distance + 900 >= state.nextSpawn) {
@@ -424,6 +528,7 @@
   function setPlayerAnimation(animation, duration = 0) {
     state.playerAnimation = animation;
     state.playerAnimationTimer = duration;
+    state.playerAnimationDuration = duration;
   }
 
   function changeBalance(amount) {
@@ -456,6 +561,7 @@
         ) * currentLevel().balance;
         changeBalance(-landingPenalty);
         setPlayerAnimation("landing", 0.28);
+        spawnDustBurst(8, 0.9);
         if (state.balance <= 0) triggerWipeout();
       }
       return;
@@ -466,11 +572,30 @@
     }
   }
 
+  function updateMovementAnimation() {
+    if (state.playerAnimation === "jumping" || state.playerAnimation === "landing" ||
+      state.playerAnimation === "falling") return;
+    if (state.mode !== "playing") {
+      if (state.playerAnimation === "leanLeft" || state.playerAnimation === "leanRight" ||
+        state.playerAnimation === "speedBoost") {
+        setPlayerAnimation("skating");
+      }
+      return;
+    }
+    const nextAnimation = state.steerInput < 0
+      ? "leanLeft"
+      : state.steerInput > 0
+        ? "leanRight"
+        : state.speedBoostActive ? "speedBoost" : "skating";
+    if (nextAnimation !== state.playerAnimation) setPlayerAnimation(nextAnimation);
+  }
+
   function triggerWipeout() {
     playTone(125, 0.22, "sawtooth");
     state.fallDirection = state.steerInput || Math.sign(state.lean) || 1;
     state.jumpTime = 0;
     setPlayerAnimation("falling", 0.72);
+    spawnDustBurst(12, 1.15);
     state.playerVelocityX = 0;
     state.lives -= 1;
     state.balance = 55;
@@ -513,13 +638,18 @@
     const previousPlayerX = state.playerX;
     const previousJumpHeight = getPlayerJumpHeight();
     if (state.mode !== "paused") state.elapsed += dt;
-    if (state.mode !== "paused") updateVisualEffects(dt);
+    if (state.mode !== "paused") {
+      updateVisualEffects(dt);
+      updateSkateEffects(dt);
+    }
     updatePlayerAnimation(dt);
     if (state.mode !== "playing") {
       state.speed = 0;
+      state.speedBoostActive = false;
       state.playerVelocityX = 0;
       state.steerInput = 0;
       state.crouching = false;
+      updateMovementAnimation();
       return;
     }
     const level = currentLevel();
@@ -538,6 +668,8 @@
     const response = targetSpeed > state.speed ? 2.8 : 6;
     state.speed += (targetSpeed - state.speed) * (1 - Math.exp(-response * dt));
     const speed = state.speed;
+    state.speedBoostActive = !recovering && !crouchingOnGround && state.balance > 35 &&
+      speed >= level.speed * 0.88;
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     state.score += speed * dt * 0.055;
@@ -615,6 +747,7 @@
       setPlayerAnimation("falling", 0.62);
     }
     if (state.mode === "playing" && state.distance >= level.target) completeLevel();
+    updateMovementAnimation();
     updateInterface();
   }
 
@@ -1031,9 +1164,9 @@
     ctx.stroke();
   }
 
-  function drawSkateboard(jumpHeight, boardAngle, cycle) {
+  function drawSkateboard(jumpHeight, boardAngle, cycle, speedBoost, boardSlide) {
     ctx.save();
-    ctx.translate(0, -jumpHeight);
+    ctx.translate(boardSlide, -jumpHeight);
     ctx.rotate(boardAngle);
     ctx.fillStyle = "#252b35";
     ctx.fillRect(-22, 8, 5, 9);
@@ -1058,6 +1191,7 @@
     ctx.fill();
     ctx.fillStyle = "#f18564";
     ctx.fillRect(-9, 7, 18, 2);
+    const wheelSpin = state.distance * 0.22 + cycle * 0.08;
     for (const wheelX of [-19, 19]) {
       ctx.fillStyle = "#171e28";
       ctx.beginPath();
@@ -1066,8 +1200,15 @@
       ctx.strokeStyle = "#9ca7a7";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(wheelX, 18, 2.2, cycle * 4, cycle * 4 + Math.PI * 1.5);
+      ctx.arc(wheelX, 18, 2.2, wheelSpin, wheelSpin + Math.PI * 1.5);
       ctx.stroke();
+      ctx.globalAlpha = speedBoost ? 0.85 : Math.min(0.38, state.speed / Math.max(1, currentLevel().speed) * 0.38);
+      ctx.strokeStyle = speedBoost ? "#d7fb5b" : "#e4ece9";
+      ctx.lineWidth = speedBoost ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.arc(wheelX, 18, 6, wheelSpin - 0.55, wheelSpin + 0.5);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
@@ -1077,11 +1218,18 @@
     const jumping = state.playerAnimation === "jumping";
     const landing = state.playerAnimation === "landing";
     const falling = state.playerAnimation === "falling";
+    const leaningLeft = state.playerAnimation === "leanLeft";
+    const leaningRight = state.playerAnimation === "leanRight";
+    const speedBoost = state.playerAnimation === "speedBoost";
     const crouching = state.crouching && !jumping && !landing && !falling;
-    const crouch = crouching ? 1 : 0;
+    const crouch = crouching ? 1 : speedBoost ? 0.48 : 0;
     const jumpProgress = jumping ? 1 - state.jumpTime / state.jumpDuration : 0;
-    const landingProgress = landing ? 1 - state.playerAnimationTimer / 0.28 : 0;
-    const fallProgress = falling ? 1 - state.playerAnimationTimer / 0.72 : 0;
+    const landingProgress = landing
+      ? 1 - state.playerAnimationTimer / Math.max(0.001, state.playerAnimationDuration)
+      : 0;
+    const fallProgress = falling
+      ? 1 - state.playerAnimationTimer / Math.max(0.001, state.playerAnimationDuration)
+      : 0;
     const jumpHeight = jumping ? Math.sin(jumpProgress * Math.PI) * 76 : menuIdle ? (Math.sin(state.elapsed * 2.8) + 1) * 4 : 0;
     const fallDrop = falling ? Math.sin(fallProgress * Math.PI / 2) * 18 : 0;
     const x = menuIdle ? 245 + Math.sin(state.elapsed * 0.7) * 8 : state.playerX;
@@ -1090,13 +1238,20 @@
     if (flicker) return;
 
     const cycle = state.elapsed * (menuIdle ? 5 : 10);
-    const stride = state.playerAnimation === "skating" ? Math.sin(cycle) * (crouching ? 2 : 7) : 0;
+    const skating = state.playerAnimation === "skating" || leaningLeft || leaningRight || speedBoost;
+    const stride = skating
+      ? Math.sin(cycle * (speedBoost ? 1.18 : 1)) * (crouching ? 2 : speedBoost ? 4 : 7)
+      : 0;
     const tuck = jumping ? Math.sin(jumpProgress * Math.PI) : 0;
     const squash = landing ? Math.sin(landingProgress * Math.PI) * 0.18 : 0;
     const balanceSway = jumping ? Math.sin(state.elapsed * 9) * 0.045 : Math.sin(state.elapsed * 2.8) * 0.025;
+    const balanceRecovery = Math.max(0, Math.min(1, (65 - state.balance) / 65));
+    const balanceWobble = Math.sin(state.elapsed * (11 + balanceRecovery * 8) + state.distance * 0.012) *
+      balanceRecovery * 0.17;
+    const leanBias = leaningLeft ? -0.14 : leaningRight ? 0.14 : speedBoost ? 0.1 : 0;
     const bodyLean = falling
       ? state.fallDirection * fallProgress * 1.12
-      : state.bodyLean + (jumping ? state.lean * 0.05 : 0) + balanceSway;
+      : state.bodyLean + leanBias + (jumping ? state.lean * 0.05 : 0) + balanceSway + balanceWobble;
 
     ctx.save();
     ctx.translate(x, groundY);
@@ -1105,7 +1260,15 @@
     ctx.beginPath();
     ctx.ellipse(0, 20 + jumpHeight * 0.38, 31 - jumpHeight * 0.09, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawSkateboard(jumpHeight, bodyLean * 0.2 + (jumping ? Math.sin(jumpProgress * Math.PI) * 0.13 : 0), cycle);
+    const landingTilt = landing ? Math.sin(landingProgress * Math.PI * 2) * 0.06 : 0;
+    const fallTilt = falling ? state.fallDirection * fallProgress * 0.22 : 0;
+    drawSkateboard(
+      jumpHeight,
+      bodyLean * 0.2 + (jumping ? Math.sin(jumpProgress * Math.PI) * 0.13 : 0) + landingTilt + fallTilt,
+      cycle,
+      state.speedBoostActive,
+      falling ? state.fallDirection * fallProgress * 15 : 0
+    );
 
     ctx.save();
     ctx.translate(0, -jumpHeight + fallDrop);
@@ -1166,10 +1329,17 @@
     } else if (jumping) {
       leftArm = [[-7, -48], [-18, -57 - tuck * 3], [-26, -64]];
       rightArm = [[7, -48], [17, -59 - tuck * 2], [25, -65]];
+    } else if (speedBoost) {
+      leftArm = [[-7, -48], [-17, -42], [-24, -39]];
+      rightArm = [[7, -48], [17, -42], [24, -39]];
+    } else if (leaningLeft || leaningRight) {
+      const direction = leaningLeft ? -1 : 1;
+      leftArm = [[-7, -48], [-18 + direction * 2, -40], [-29 + direction * 4, -34 - balanceRecovery * 8]];
+      rightArm = [[7, -48], [18 + direction * 2, -43], [29 + direction * 4, -48 + balanceRecovery * 5]];
     } else {
       const armSwing = Math.sin(cycle + Math.PI / 2) * 5;
-      leftArm = [[-7, -48 + crouch * 4], [-18, -42 - armSwing + crouch * 4], [-27, -47 + armSwing + crouch * 4]];
-      rightArm = [[7, -48 + crouch * 4], [18, -43 + armSwing + crouch * 4], [27, -48 - armSwing + crouch * 4]];
+      leftArm = [[-7, -48 + crouch * 4], [-18, -42 - armSwing + crouch * 4], [-27 - balanceRecovery * 5, -47 + armSwing - balanceRecovery * 6 + crouch * 4]];
+      rightArm = [[7, -48 + crouch * 4], [18, -43 + armSwing + crouch * 4], [27 + balanceRecovery * 5, -48 - armSwing - balanceRecovery * 6 + crouch * 4]];
     }
     drawLimb(leftArm, "#e97f61", 6);
     drawLimb(rightArm, "#e97f61", 6);
@@ -1243,6 +1413,7 @@
     drawBackground();
     for (const pickup of state.pickups) drawPickup(pickup);
     for (const obstacle of state.obstacles) drawObstacle(obstacle);
+    drawSkateEffects();
     drawSkater();
     drawImpactEffects();
     ctx.restore();
