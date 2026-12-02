@@ -66,7 +66,37 @@
         </div>
         <div class="progress-track" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-fill" id="progressFill"></div>
+          <span class="progress-target-marker" id="targetMarker1" title="Target Zone 01" hidden></span>
+          <span class="progress-target-marker" id="targetMarker2" title="Target Zone 02" hidden></span>
           <span class="progress-marker"></span>
+        </div>
+        <div class="objectives-hud" id="objectivesHud" aria-label="Championship target objectives" hidden>
+          <div class="objective-card" id="objectiveCard1">
+            <div class="objective-header">
+              <span class="objective-kicker"><i aria-hidden="true">◎</i>TARGET 01 · NORTH APEX</span>
+              <span class="objective-req" id="objective1Req">BAL ≥ 60%</span>
+            </div>
+            <div class="objective-body">
+              <strong class="objective-title" id="objective1Title">LEFT ZONE · 245m–340m</strong>
+              <span class="objective-status" id="objective1Status">UPCOMING</span>
+            </div>
+            <div class="objective-track" role="progressbar" aria-label="Target 01 capture progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="objective-fill" id="objective1Fill"></div>
+            </div>
+          </div>
+          <div class="objective-card" id="objectiveCard2">
+            <div class="objective-header">
+              <span class="objective-kicker"><i aria-hidden="true">◎</i>TARGET 02 · SOUTH CHICANE</span>
+              <span class="objective-req" id="objective2Req">BAL ≥ 65%</span>
+            </div>
+            <div class="objective-body">
+              <strong class="objective-title" id="objective2Title">RIGHT ZONE · 585m–680m</strong>
+              <span class="objective-status" id="objective2Status">UPCOMING</span>
+            </div>
+            <div class="objective-track" role="progressbar" aria-label="Target 02 capture progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="objective-fill" id="objective2Fill"></div>
+            </div>
+          </div>
         </div>
         <div class="hud-row">
           <div class="hud-stat">
@@ -103,14 +133,14 @@
       <aside class="side-panel">
         <div class="panel-kicker">THE RUN</div>
         <h1>Find your<br><span>flow state.</span></h1>
-        <p class="panel-description">Master timed pairs on Obstacle Run and Speed Rush, then take on moving hazards and narrowing lanes in Hazard Zone.</p>
+        <p class="panel-description">Master obstacle pairs, speed rushes, and moving hazards, then conquer both target zones in the Ultimate Skate Challenge.</p>
 
         <div class="level-list" id="levelList" aria-label="Level progression">
           <div class="level-item is-active"><span class="level-number">01</span><span class="level-name">Skate Starter</span><span class="level-state">NOW</span></div>
           <div class="level-item"><span class="level-number">02</span><span class="level-name">Obstacle Run</span><span class="level-state">LOCKED</span></div>
           <div class="level-item"><span class="level-number">03</span><span class="level-name">Speed Rush</span><span class="level-state">LOCKED</span></div>
           <div class="level-item"><span class="level-number">04</span><span class="level-name">Hazard Zone</span><span class="level-state">LOCKED</span></div>
-          <div class="level-item"><span class="level-number">05</span><span class="level-name">Neon Mile</span><span class="level-state">LOCKED</span></div>
+          <div class="level-item"><span class="level-number">05</span><span class="level-name">Ultimate Skate Challenge</span><span class="level-state">LOCKED</span></div>
         </div>
 
         <div class="panel-footer">

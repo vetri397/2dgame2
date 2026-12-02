@@ -273,6 +273,125 @@ canvas { display: block; width: 100%; height: 100%; }
 .progress-track { position: relative; height: 3px; margin: 10px 1px 0; background: #273043; }
 .progress-fill { width: 0; height: 100%; background: var(--lime); box-shadow: 0 0 8px #d7fb5b77; transition: width .12s linear; }
 .progress-marker { position: absolute; top: -2px; left: 100%; width: 7px; height: 7px; border: 1px solid var(--lime); border-radius: 50%; background: #101523; transform: translateX(-50%); }
+.progress-target-marker {
+  position: absolute;
+  top: -3px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid #65e8dc;
+  border-radius: 2px;
+  background: #101523;
+  transform: translateX(-50%) rotate(45deg);
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.progress-target-marker[hidden] { display: none; }
+.progress-target-marker.is-achieved { border-color: #71e493; background: #71e493; box-shadow: 0 0 8px #71e49399; }
+.progress-target-marker.is-missed { border-color: #ff5e65; background: #ff5e65; }
+
+.objectives-hud {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.objectives-hud[hidden] { display: none; }
+.objective-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(192, 204, 226, .14);
+  border-radius: 5px;
+  background: linear-gradient(145deg, rgba(24, 32, 47, .94), rgba(16, 22, 35, .96));
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.objective-card.is-active {
+  border-color: rgba(101, 232, 220, .7);
+  box-shadow: 0 0 16px rgba(101, 232, 220, .14);
+}
+.objective-card.is-warning {
+  border-color: rgba(255, 212, 92, .75);
+  box-shadow: 0 0 16px rgba(255, 212, 92, .16);
+}
+.objective-card.is-achieved {
+  border-color: rgba(113, 228, 147, .75);
+  background: linear-gradient(145deg, rgba(25, 45, 39, .92), rgba(16, 26, 31, .96));
+  box-shadow: 0 0 16px rgba(113, 228, 147, .16);
+}
+.objective-card.is-missed {
+  border-color: rgba(255, 94, 101, .6);
+  background: linear-gradient(145deg, rgba(44, 24, 32, .9), rgba(20, 18, 28, .95));
+}
+.objective-header, .objective-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.objective-kicker, .objective-req, .objective-status {
+  font-family: "DM Mono", Consolas, monospace;
+}
+.objective-kicker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #8c97a9;
+  font-size: 8px;
+  letter-spacing: .12em;
+  white-space: nowrap;
+}
+.objective-kicker i { color: #65e8dc; font-style: normal; font-size: 10px; }
+#objectiveCard2 .objective-kicker i { color: #ffd45c; }
+.objective-card.is-achieved .objective-kicker i { color: #71e493; }
+.objective-card.is-missed .objective-kicker i { color: #ff5e65; }
+.objective-req {
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 3px;
+  color: #cdd5e2;
+  font-size: 8px;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.objective-title {
+  color: #edf0f5;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.objective-status {
+  flex: 0 0 auto;
+  color: #9ba6b8;
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: .09em;
+}
+.objective-card.is-active .objective-status { color: #65e8dc; }
+.objective-card.is-warning .objective-status { color: #ffd45c; }
+.objective-card.is-achieved .objective-status { color: #71e493; }
+.objective-card.is-missed .objective-status { color: #ff5e65; }
+.objective-track {
+  position: relative;
+  overflow: hidden;
+  height: 5px;
+  border-radius: 4px;
+  background: #2c3547;
+}
+.objective-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: #65e8dc;
+  transition: width .08s linear, background-color .18s ease;
+}
+#objectiveCard2 .objective-fill { background: #ffd45c; }
+.objective-card.is-warning .objective-fill { background: #ff855e; }
+.objective-card.is-achieved .objective-fill { background: #71e493; }
+.objective-card.is-missed .objective-fill { background: #ff5e65; }
 .hud-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 14px 0 12px; }
 .hud-stat, .balance-stat { min-width: 0; min-height: 70px; padding: 10px 12px; border: 1px solid rgba(192, 204, 226, .1); border-radius: 5px; background: linear-gradient(145deg, rgba(24, 32, 47, .93), rgba(17, 24, 37, .95)); }
 .hud-stat, .balance-copy { display: flex; flex-direction: column; gap: 8px; }
@@ -394,6 +513,7 @@ kbd { display: inline-grid; min-width: 17px; height: 18px; margin-right: 3px; pl
   .level-list { grid-template-columns: 1fr 1fr; margin-top: 16px; }
   .panel-footer { margin-top: 15px; padding-top: 0; }
   .hud-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; padding-top: 12px; }
+  .objectives-hud { grid-template-columns: 1fr; }
   .hud-stat, .balance-stat { padding: 9px; }
   .balance-stat { grid-column: 2 / -1; }
   .controls-row { gap: 8px 13px; line-height: 1.8; }

@@ -14,6 +14,25 @@
     balanceLabel: document.getElementById("balanceLabel"),
     balancePercent: document.getElementById("balancePercent"),
     progress: document.getElementById("progressFill"),
+    targetMarker1: document.getElementById("targetMarker1"),
+    targetMarker2: document.getElementById("targetMarker2"),
+    objectivesHud: document.getElementById("objectivesHud"),
+    objectiveCards: [
+      {
+        card: document.getElementById("objectiveCard1"),
+        req: document.getElementById("objective1Req"),
+        title: document.getElementById("objective1Title"),
+        status: document.getElementById("objective1Status"),
+        fill: document.getElementById("objective1Fill")
+      },
+      {
+        card: document.getElementById("objectiveCard2"),
+        req: document.getElementById("objective2Req"),
+        title: document.getElementById("objective2Title"),
+        status: document.getElementById("objective2Status"),
+        fill: document.getElementById("objective2Fill")
+      }
+    ],
     tutorialTip: document.getElementById("tutorialTip"),
     tutorialBadge: document.getElementById("tutorialBadge"),
     tutorialInstruction: document.getElementById("tutorialInstruction"),
@@ -48,7 +67,7 @@
     { name: "Obstacle Run", difficulty: "Easy to Medium", speed: 250, target: 6100, time: 45, gap: [520, 700], balance: 0.95 },
     { name: "Speed Rush", difficulty: "Medium", speed: 320, target: 6800, time: 43, gap: [460, 630], balance: 1.3 },
     { name: "Hazard Zone", difficulty: "Hard", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
-    { name: "Neon Mile", speed: 400, target: 8000, time: 40, gap: [370, 520], balance: 1.7 }
+    { name: "Ultimate Skate Challenge", difficulty: "Very Hard", championship: true, speed: 460, target: 9600, time: 36, gap: [340, 480], balance: 2.15 }
   ];
   const obstacleSpecs = {
     cone: { width: 28, depth: 22, height: 27, damage: 14, severity: 1, jumpable: true },
@@ -127,6 +146,88 @@
     { distance: 6050, x: 390, kind: "box", motion: "slide", amplitude: 145, period: 3.2, warningDuration: 0.75, direction: -1 },
     { distance: 6800, x: 500, kind: "roadblock", motion: "patrol", amplitude: 230, period: 2.8, warningDuration: 0.75 }
   ];
+  const ultimateBoostSections = [
+    { start: 1100, end: 1850 },
+    { start: 4050, end: 5000 },
+    { start: 7500, end: 8800 }
+  ];
+  const ultimateNarrowSections = [
+    { start: 1850, end: 3650, inset: 145 },
+    { start: 5150, end: 7150, inset: 160 },
+    { start: 8000, end: 9300, inset: 140 }
+  ];
+  const ultimateTargetZones = [
+    {
+      id: 1,
+      shortLabel: "TARGET 01",
+      name: "NORTH APEX",
+      laneHint: "LEFT",
+      start: 2450,
+      end: 3400,
+      xMin: 265,
+      xMax: 445,
+      minBalance: 60,
+      requiredHold: 0.42,
+      color: "#65e8dc"
+    },
+    {
+      id: 2,
+      shortLabel: "TARGET 02",
+      name: "SOUTH CHICANE",
+      laneHint: "RIGHT",
+      start: 5850,
+      end: 6800,
+      xMin: 505,
+      xMax: 685,
+      minBalance: 65,
+      requiredHold: 0.42,
+      color: "#ffd45c"
+    }
+  ];
+  const ultimateChallengeObstacles = [
+    { distance: 820, x: 340, kind: "cone" },
+    { distance: 820, x: 620, kind: "box" },
+    { distance: 1220, x: 480, kind: "barrier" },
+    { distance: 1550, x: 480, kind: "cone" },
+    { distance: 1680, x: 320, kind: "ramp" },
+    { distance: 2050, x: 565, kind: "roadblock" },
+    { distance: 2320, x: 360, kind: "barrier" },
+    { distance: 2780, x: 355, kind: "cone" },
+    { distance: 3150, x: 585, kind: "box" },
+    { distance: 3500, x: 480, kind: "barrier", motion: "sweep", amplitude: 140, period: 2.3, warningDuration: 0.55 },
+    { distance: 3950, x: 480, kind: "ramp" },
+    { distance: 4150, x: 480, kind: "barrier" },
+    { distance: 4420, x: 330, kind: "box" },
+    { distance: 4420, x: 630, kind: "box" },
+    { distance: 4680, x: 480, kind: "roadblock", motion: "patrol", amplitude: 210, period: 2.4, warningDuration: 0.6 },
+    { distance: 5020, x: 420, kind: "cone" },
+    { distance: 5280, x: 420, kind: "barrier" },
+    { distance: 5520, x: 480, kind: "barrier", motion: "swing", amplitude: 135, period: 2.2, warningDuration: 0.55 },
+    { distance: 5760, x: 355, kind: "roadblock" },
+    { distance: 6080, x: 595, kind: "cone" },
+    { distance: 6420, x: 595, kind: "box" },
+    { distance: 6780, x: 400, kind: "box", motion: "slide", amplitude: 120, period: 2.5, warningDuration: 0.6, direction: 1 },
+    { distance: 7080, x: 480, kind: "barrier" },
+    { distance: 7420, x: 480, kind: "ramp" },
+    { distance: 7620, x: 480, kind: "barrier" },
+    { distance: 7920, x: 480, kind: "barrier", motion: "sweep", amplitude: 150, period: 2.1, warningDuration: 0.52 },
+    { distance: 8280, x: 370, kind: "cone" },
+    { distance: 8280, x: 590, kind: "cone" },
+    { distance: 8560, x: 480, kind: "barrier" },
+    { distance: 8840, x: 480, kind: "box" },
+    { distance: 9120, x: 480, kind: "roadblock", motion: "patrol", amplitude: 145, period: 2.2, warningDuration: 0.55 }
+  ];
+  const ultimateChallengePickups = [
+    { distance: 1050, x: 480 },
+    { distance: 1780, x: 340 },
+    { distance: 2220, x: 355 },
+    { distance: 3780, x: 480 },
+    { distance: 4900, x: 560 },
+    { distance: 5620, x: 595 },
+    { distance: 7260, x: 480 },
+    { distance: 8120, x: 480 },
+    { distance: 8700, x: 480 }
+  ];
   const keys = new Set();
   let audioContext = null;
   const state = {
@@ -134,6 +235,7 @@
     level: 0,
     distance: 0,
     score: 0,
+    levelStartScore: 0,
     speed: 0,
     timeLeft: levels[0].time,
     lives: 3,
@@ -159,9 +261,14 @@
     hitFlash: 0,
     screenShake: 0,
     impactEffects: [],
+    victoryParticles: [],
     obstacles: [],
     courseObstacleIndex: 0,
     pickups: [],
+    coursePickupIndex: 0,
+    targetObjectives: [],
+    finishFailed: false,
+    lastTimeBonus: 0,
     nextSpawn: 440,
     sceneryOffset: 0,
     elapsed: 0,
@@ -182,6 +289,10 @@
     return index === 0 || state.completedLevels.has(index - 1);
   }
 
+  function bothTargetsAchieved() {
+    return state.level !== 4 || state.targetObjectives.every(objective => objective.achieved);
+  }
+
   function getTrackBounds(distance = state.distance) {
     if (state.level === 2) return { min: 180, max: WIDTH - 180 };
     if (state.level === 3) {
@@ -194,12 +305,66 @@
       const inset = narrowing * 140;
       return { min: TRACK_MIN_X + inset, max: TRACK_MAX_X - inset };
     }
+    if (state.level === 4) {
+      let inset = 0;
+      for (const section of ultimateNarrowSections) {
+        const approach = Math.max(0, Math.min(1, (distance - (section.start - 450)) / 450));
+        const exit = Math.max(0, Math.min(1, (section.end + 450 - distance) / 450));
+        inset = Math.max(inset, Math.min(approach, exit) * section.inset);
+      }
+      return { min: TRACK_MIN_X + inset, max: TRACK_MAX_X - inset };
+    }
     return { min: TRACK_MIN_X, max: TRACK_MAX_X };
   }
 
   function activeSpeedRushSection(distance = state.distance) {
-    if (state.level !== 2) return null;
-    return speedRushBoostSections.find(section => distance >= section.start && distance < section.end) || null;
+    if (state.level === 2) {
+      return speedRushBoostSections.find(section => distance >= section.start && distance < section.end) || null;
+    }
+    if (state.level === 4) {
+      return ultimateBoostSections.find(section => distance >= section.start && distance < section.end) || null;
+    }
+    return null;
+  }
+
+  function ultimateChallengeInstruction() {
+    const activeObjective = state.targetObjectives.find(
+      objective => !objective.achieved && state.distance >= objective.start && state.distance <= objective.end
+    );
+    if (activeObjective) {
+      if (activeObjective.inZone && !activeObjective.balanceOk) {
+        return `BALANCE LOW FOR ${activeObjective.shortLabel}: Straighten up to ${activeObjective.minBalance}% balance inside the zone!`;
+      }
+      if (activeObjective.inZone) {
+        return `LOCKING ${activeObjective.shortLabel}: Hold steady at ${activeObjective.minBalance}%+ balance!`;
+      }
+      return `${activeObjective.shortLabel} ACTIVE: Move to the ${activeObjective.laneHint} zone with ${activeObjective.minBalance}%+ balance!`;
+    }
+
+    if (state.distance >= currentLevel().target - 950) {
+      return bothTargetsAchieved()
+        ? "CHAMPIONSHIP FINISH AHEAD: Both targets locked! Hold your line to claim the crown!"
+        : "FINISH LOCKED: Both target zones must be achieved before crossing the finish!";
+    }
+
+    const upcomingObjective = state.targetObjectives.find(
+      objective => !objective.achieved && state.distance < objective.start && objective.start - state.distance <= 650
+    );
+    if (upcomingObjective) {
+      return `${upcomingObjective.shortLabel} AHEAD (${Math.floor(upcomingObjective.start / 10)}m): Align ${upcomingObjective.laneHint} and keep balance ≥ ${upcomingObjective.minBalance}%.`;
+    }
+
+    if (ultimateNarrowSections.some(section =>
+      state.distance >= section.start - 400 && state.distance < section.end + 250
+    )) {
+      return "NARROW CHAMPIONSHIP TRACK: Tight rails, fast jumps, and moving hazards ahead!";
+    }
+
+    if (activeSpeedRushSection()) {
+      return "CHAMPIONSHIP RUSH: Stay upright and balanced (>35%) for +10% overdrive speed!";
+    }
+
+    return "ULTIMATE CHALLENGE: Achieve both target zones with high balance, dodge hazards, and finish!";
   }
 
   function speedRushInstruction() {
@@ -245,13 +410,25 @@
     return "RAMP & FINISH: Try SPACE on the ramp, then roll through the checkered finish.";
   }
 
+  function createTargetObjectives() {
+    if (state.level !== 4) return [];
+    return ultimateTargetZones.map(zone => ({
+      ...zone,
+      progress: 0,
+      achieved: false,
+      missed: false,
+      inZone: false,
+      balanceOk: true
+    }));
+  }
+
   function resetLevel(startingSpeed = 0) {
     const level = currentLevel();
     state.distance = 0;
     state.speed = startingSpeed;
     state.timeLeft = level.time;
     state.balance = 100;
-    state.playerX = 245;
+    state.playerX = state.level === 4 ? WIDTH / 2 : 245;
     state.playerVelocityX = 0;
     state.jumpTime = 0;
     state.jumpDuration = 0.68;
@@ -272,9 +449,14 @@
     state.hitFlash = 0;
     state.screenShake = 0;
     state.impactEffects = [];
+    state.victoryParticles = [];
     state.obstacles = [];
     state.courseObstacleIndex = 0;
     state.pickups = [];
+    state.coursePickupIndex = 0;
+    state.targetObjectives = createTargetObjectives();
+    state.finishFailed = false;
+    state.lastTimeBonus = 0;
     state.nextSpawn = 440;
     state.elapsed = 0;
     state.invulnerable = 0;
@@ -283,11 +465,17 @@
   }
 
   function beginRun() {
-    if (state.mode === "victory" || state.mode === "gameover") {
+    if (state.mode === "victory") {
       state.level = 0;
       state.score = 0;
+      state.levelStartScore = 0;
       state.lives = 3;
-      state.completedLevels.clear();
+    } else if (state.mode === "gameover") {
+      state.score = state.levelStartScore;
+      state.lives = 3;
+    } else if (state.mode === "ready") {
+      state.levelStartScore = state.score;
+      if (state.lives <= 0) state.lives = 3;
     }
     resetLevel();
     state.mode = "playing";
@@ -355,15 +543,20 @@
     ui.balanceLabel.style.color = balanceState === "stable" ? "#71e493" : balanceState === "warning" ? "#ffd45c" : "#ff5e65";
     ui.progress.style.width = `${progress * 100}%`;
     ui.progress.parentElement.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
-    const showCourseTip = state.mode === "playing" && (state.level === 0 || state.level === 2 || state.level === 3);
+    updateObjectivesInterface(level);
+    const showCourseTip = state.mode === "playing" && (state.level === 0 || state.level === 2 || state.level === 3 || state.level === 4);
     ui.tutorialTip.hidden = !showCourseTip;
     if (showCourseTip) {
       const instruction = state.level === 0
         ? starterInstruction()
-        : state.level === 2 ? speedRushInstruction() : hazardInstruction();
+        : state.level === 2
+          ? speedRushInstruction()
+          : state.level === 3 ? hazardInstruction() : ultimateChallengeInstruction();
       const badge = state.level === 0
         ? "COACH TIP"
-        : state.level === 2 ? "RUSH CHALLENGE" : "HAZARD ALERT";
+        : state.level === 2
+          ? "RUSH CHALLENGE"
+          : state.level === 3 ? "HAZARD ALERT" : "CHAMPIONSHIP";
       if (ui.tutorialBadge.textContent !== badge) {
         ui.tutorialBadge.textContent = badge;
       }
@@ -381,6 +574,59 @@
     updateButton();
   }
 
+  function updateObjectivesInterface(level) {
+    const isUltimate = state.level === 4;
+    ui.objectivesHud.hidden = !isUltimate;
+    const markers = [ui.targetMarker1, ui.targetMarker2];
+    if (!isUltimate) {
+      for (const marker of markers) marker.hidden = true;
+      return;
+    }
+
+    state.targetObjectives.forEach((objective, index) => {
+      const cardUi = ui.objectiveCards[index];
+      const marker = markers[index];
+      const midPoint = (objective.start + objective.end) / 2;
+      marker.hidden = false;
+      marker.style.left = `${(midPoint / level.target) * 100}%`;
+      marker.classList.toggle("is-achieved", objective.achieved);
+      marker.classList.toggle("is-missed", objective.missed && !objective.achieved);
+
+      const percent = objective.achieved ? 100 : Math.round(objective.progress * 100);
+      const approaching = !objective.achieved && !objective.missed &&
+        state.distance < objective.start && objective.start - state.distance <= 800;
+      const inWindow = !objective.achieved && state.distance >= objective.start && state.distance <= objective.end;
+      const warning = inWindow && objective.inZone && !objective.balanceOk;
+      const active = inWindow && (!objective.inZone || objective.balanceOk);
+
+      cardUi.card.classList.toggle("is-achieved", objective.achieved);
+      cardUi.card.classList.toggle("is-missed", objective.missed && !objective.achieved);
+      cardUi.card.classList.toggle("is-warning", warning);
+      cardUi.card.classList.toggle("is-active", active && !warning);
+
+      cardUi.req.textContent = `BAL ≥ ${objective.minBalance}%`;
+      cardUi.title.textContent = `${objective.laneHint} ZONE · ${Math.floor(objective.start / 10)}m–${Math.floor(objective.end / 10)}m`;
+      cardUi.fill.style.width = `${percent}%`;
+      cardUi.fill.parentElement.setAttribute("aria-valuenow", String(percent));
+
+      if (objective.achieved) {
+        cardUi.status.textContent = "ACHIEVED ✓";
+      } else if (objective.missed) {
+        cardUi.status.textContent = "MISSED ✕";
+      } else if (warning) {
+        cardUi.status.textContent = `LOW BAL (${Math.round(state.balance)}%)`;
+      } else if (objective.inZone) {
+        cardUi.status.textContent = `LOCKING ${percent}%`;
+      } else if (inWindow) {
+        cardUi.status.textContent = `ENTER ${objective.laneHint}!`;
+      } else if (approaching) {
+        cardUi.status.textContent = `IN ${Math.max(1, Math.ceil((objective.start - state.distance) / 10))}m`;
+      } else {
+        cardUi.status.textContent = "UPCOMING";
+      }
+    });
+  }
+
   function startMenuGame() {
     ui.mainMenu.hidden = true;
     closeMenuDialog(false);
@@ -393,14 +639,14 @@
       ui.modalKicker.textContent = "CHOOSE YOUR SPOT";
       ui.modalTitle.textContent = "Level selection";
       ui.modalBody.innerHTML = `
-        <p class="modal-copy">Clear each spot to unlock the next. Complete Skate Starter to open Obstacle Run.</p>
+        <p class="modal-copy">Clear each spot to unlock the next. Complete Hazard Zone to unlock the Ultimate Skate Challenge.</p>
         <div class="modal-level-grid">${levels.map((level, index) => {
           const unlocked = isLevelUnlocked(index);
           return `
           <button class="modal-option" type="button" data-level-index="${index}" aria-pressed="${index === state.level}" aria-disabled="${!unlocked}" ${unlocked ? "" : "disabled"}>
             <span class="modal-option-number">${String(index + 1).padStart(2, "0")}</span>
             <span class="modal-option-name">${level.name}</span>
-            <span class="modal-option-meta">${level.difficulty || ["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "ELITE"][index]}${unlocked ? "" : " · LOCKED"}</span>
+            <span class="modal-option-meta">${level.difficulty || ["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "VERY HARD"][index]}${unlocked ? "" : " · LOCKED"}</span>
           </button>`;
         }).join("")}
         </div>
@@ -452,6 +698,9 @@
   function selectLevel(index) {
     if (!Number.isInteger(index) || index < 0 || index >= levels.length || !isLevelUnlocked(index)) return;
     state.level = index;
+    state.mode = "ready";
+    if (state.lives <= 0) state.lives = 3;
+    state.levelStartScore = state.score;
     resetLevel();
     ui.modalBody.querySelectorAll("[data-level-index]").forEach((button, buttonIndex) => {
       button.setAttribute("aria-pressed", String(buttonIndex === index));
@@ -658,7 +907,9 @@
         ? obstacleRunObstacles
         : state.level === 2
           ? speedRushObstacles
-          : state.level === 3 ? hazardZoneObstacles : null;
+          : state.level === 3
+            ? hazardZoneObstacles
+            : state.level === 4 ? ultimateChallengeObstacles : null;
     if (fixedCourse) {
       while (
         state.courseObstacleIndex < fixedCourse.length &&
@@ -686,6 +937,16 @@
         }
         state.obstacles.push(spawnedObstacle);
         state.courseObstacleIndex += 1;
+      }
+      if (state.level === 4) {
+        while (
+          state.coursePickupIndex < ultimateChallengePickups.length &&
+          state.distance + 900 >= ultimateChallengePickups[state.coursePickupIndex].distance
+        ) {
+          const coursePickup = ultimateChallengePickups[state.coursePickupIndex];
+          state.pickups.push({ ...coursePickup, collected: false });
+          state.coursePickupIndex += 1;
+        }
       }
       return;
     }
@@ -840,14 +1101,90 @@
     updateInterface();
   }
 
+  function spawnVictoryConfetti() {
+    const colors = ["#d7fb5b", "#ffd45c", "#65e8dc", "#ff855e", "#ffffff"];
+    state.victoryParticles = [];
+    for (let i = 0; i < 72; i += 1) {
+      state.victoryParticles.push({
+        x: randomBetween(40, WIDTH - 40),
+        y: randomBetween(-HEIGHT * 0.4, HEIGHT * 0.65),
+        vx: randomBetween(-48, 48),
+        vy: randomBetween(55, 145),
+        size: randomBetween(4, 9),
+        rotation: randomBetween(0, Math.PI * 2),
+        spin: randomBetween(-5, 5),
+        color: colors[i % colors.length]
+      });
+    }
+  }
+
+  function updateVictoryConfetti(dt) {
+    for (const particle of state.victoryParticles) {
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.rotation += particle.spin * dt;
+      if (particle.y > HEIGHT + 16) {
+        particle.y = -12;
+        particle.x = randomBetween(40, WIDTH - 40);
+      }
+    }
+  }
+
+  function updateTargetObjectives(dt) {
+    if (state.level !== 4) return;
+    for (const objective of state.targetObjectives) {
+      if (objective.achieved) continue;
+      if (state.distance >= objective.start && state.distance <= objective.end) {
+        const inLane = state.playerX >= objective.xMin && state.playerX <= objective.xMax;
+        const balanceOk = state.balance >= objective.minBalance;
+        objective.inZone = inLane;
+        objective.balanceOk = balanceOk;
+        if (inLane && balanceOk && state.playerAnimation !== "falling") {
+          objective.progress = Math.min(1, objective.progress + dt / objective.requiredHold);
+          if (objective.progress >= 1) {
+            objective.achieved = true;
+            objective.inZone = false;
+            state.score += 450;
+            playTone(784, 0.12, "triangle");
+            spawnImpactEffect(state.playerX, ROAD_BOTTOM - 72, 0, 0, `${objective.shortLabel} CLEAR!`);
+          }
+        } else {
+          objective.progress = Math.max(0, objective.progress - dt * 0.45);
+        }
+      } else {
+        objective.inZone = false;
+        if (state.distance > objective.end) {
+          objective.missed = true;
+        }
+      }
+    }
+  }
+
+  function triggerFinishLocked() {
+    playTone(118, 0.28, "sawtooth");
+    state.finishFailed = true;
+    state.mode = "gameover";
+    state.speed = 0;
+    state.jumpTime = 0;
+    setPlayerAnimation("falling", 0.55);
+    updateInterface();
+  }
+
   function completeLevel() {
-    state.score += 500 + Math.floor(state.timeLeft * 10);
+    state.lastTimeBonus = 500 + Math.floor(Math.max(0, state.timeLeft) * 10);
+    state.score += state.lastTimeBonus;
     state.completedLevels.add(state.level);
     state.mode = state.level === levels.length - 1 ? "victory" : "levelComplete";
     state.speed = 0;
     if (state.jumpTime > 0) {
       state.jumpTime = 0;
       setPlayerAnimation("landing", 0.28);
+    }
+    if (state.mode === "victory") {
+      spawnVictoryConfetti();
+      playTone(523.25, 0.12, "triangle");
+      setTimeout(() => playTone(659.25, 0.12, "triangle"), 110);
+      setTimeout(() => playTone(783.99, 0.18, "triangle"), 220);
     }
     updateInterface();
   }
@@ -856,6 +1193,7 @@
     if (state.mode === "levelComplete") {
       const previousLevelSpeed = currentLevel().speed;
       state.level += 1;
+      state.levelStartScore = state.score;
       resetLevel(previousLevelSpeed);
       state.mode = "playing";
     } else if (state.mode === "ready" || state.mode === "paused" || state.mode === "gameover" || state.mode === "victory") {
@@ -869,6 +1207,7 @@
     const previousPlayerX = state.playerX;
     const previousJumpHeight = getPlayerJumpHeight();
     if (state.mode !== "paused") state.elapsed += dt;
+    if (state.mode === "victory") updateVictoryConfetti(dt);
     if (state.mode !== "paused") {
       updateVisualEffects(dt);
       updateSkateEffects(dt);
@@ -903,7 +1242,7 @@
     state.speed += (targetSpeed - state.speed) * (1 - Math.exp(-response * dt));
     const speed = state.speed;
     state.speedBoostActive = !recovering && !crouchingOnGround && state.balance > 35 &&
-      (state.level === 2 ? speedRushBoostActive : speed >= level.speed * 0.88);
+      (state.level === 2 ? speedRushBoostActive : speed >= level.speed * 0.88 || speedRushBoostActive);
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     state.score += speed * dt * 0.055;
@@ -926,6 +1265,7 @@
     state.bodyLean += (targetBodyLean - state.bodyLean) * Math.min(1, dt * 10);
     state.collisionKick *= Math.exp(-dt * 5);
     updateBalance(dt, level);
+    updateTargetObjectives(dt);
 
     spawnObjects();
     updateDynamicHazards(dt);
@@ -982,7 +1322,10 @@
       state.jumpTime = 0;
       setPlayerAnimation("falling", 0.62);
     }
-    if (state.mode === "playing" && state.distance >= level.target) completeLevel();
+    if (state.mode === "playing" && state.distance >= level.target) {
+      if (state.level === 4 && !bothTargetsAchieved()) triggerFinishLocked();
+      else completeLevel();
+    }
     updateMovementAnimation();
     updateInterface();
   }
@@ -1029,40 +1372,155 @@
     ctx.fillRect(0, ROAD_BOTTOM + 3, WIDTH, HEIGHT - ROAD_BOTTOM);
   }
 
+  function projectRoadY(distance) {
+    const depth = distance - state.distance;
+    const progress = Math.max(0, Math.min(1, 1 - depth / 950));
+    return {
+      y: ROAD_TOP + 25 + progress * 155,
+      scale: 0.55 + progress * 0.45,
+      progress
+    };
+  }
+
+  function drawTargetZones() {
+    if (state.level !== 4 || state.mode === "ready") return;
+    for (const objective of state.targetObjectives) {
+      if (objective.start - state.distance > 950 || objective.end - state.distance < -60) continue;
+
+      const farDistance = Math.min(objective.end, state.distance + 950);
+      const nearDistance = Math.max(objective.start, state.distance);
+      const farProj = projectRoadY(farDistance);
+      const nearProj = projectRoadY(nearDistance);
+      const yTop = farProj.y;
+      const yBottom = Math.max(yTop + 8, nearDistance <= state.distance ? ROAD_BOTTOM : nearProj.y);
+      const zoneWidth = objective.xMax - objective.xMin;
+      const centerX = (objective.xMin + objective.xMax) / 2;
+
+      const accent = objective.achieved
+        ? "#71e493"
+        : objective.inZone && !objective.balanceOk
+          ? "#ff5e65"
+          : objective.inZone
+            ? "#d7fb5b"
+            : objective.color;
+
+      ctx.save();
+      ctx.globalAlpha = objective.achieved ? 0.24 : objective.inZone ? 0.34 : 0.2;
+      ctx.fillStyle = accent;
+      ctx.fillRect(objective.xMin, yTop, zoneWidth, yBottom - yTop);
+
+      ctx.globalAlpha = 0.88;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(objective.xMin, yTop);
+      ctx.lineTo(objective.xMin, yBottom);
+      ctx.moveTo(objective.xMax, yTop);
+      ctx.lineTo(objective.xMax, yBottom);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(objective.xMin, yTop, zoneWidth, yBottom - yTop);
+      ctx.clip();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.45;
+      const chevronOffset = (state.distance * 0.65) % 28;
+      for (let cy = yTop - 28 + chevronOffset; cy < yBottom + 28; cy += 28) {
+        ctx.beginPath();
+        ctx.moveTo(objective.xMin + 12, cy + 10);
+        ctx.lineTo(centerX, cy);
+        ctx.lineTo(objective.xMax - 12, cy + 10);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const badgeY = Math.min(ROAD_BOTTOM - 68, Math.max(ROAD_TOP + 12, yTop + 14));
+      const badgeLabel = objective.achieved
+        ? `${objective.shortLabel} ACHIEVED ✓`
+        : objective.inZone && !objective.balanceOk
+          ? `HOLD BAL ≥ ${objective.minBalance}%!`
+          : objective.inZone
+            ? `LOCKING ${Math.round(objective.progress * 100)}%`
+            : `${objective.shortLabel} • BAL ≥ ${objective.minBalance}%`;
+      ctx.font = "700 10px 'DM Mono', monospace";
+      const labelWidth = Math.max(134, ctx.measureText(badgeLabel).width + 18);
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = "rgba(13, 19, 30, 0.88)";
+      ctx.fillRect(centerX - labelWidth / 2, badgeY - 11, labelWidth, 22);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(centerX - labelWidth / 2, badgeY - 11, labelWidth, 22);
+      ctx.fillStyle = accent;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(badgeLabel, centerX, badgeY);
+
+      if (!objective.achieved && objective.progress > 0) {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.fillRect(centerX - labelWidth / 2 + 4, badgeY + 7, labelWidth - 8, 2.5);
+        ctx.fillStyle = accent;
+        ctx.fillRect(centerX - labelWidth / 2 + 4, badgeY + 7, (labelWidth - 8) * objective.progress, 2.5);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawFinishLine() {
-    if (state.level !== 0 || state.mode === "ready") return;
-    const remaining = levels[0].target - state.distance;
-    if (remaining > 1000 || (remaining < 0 && state.mode !== "levelComplete")) return;
+    if ((state.level !== 0 && state.level !== 4) || state.mode === "ready") return;
+    const level = currentLevel();
+    const remaining = level.target - state.distance;
+    if (remaining > 1000 || (remaining < 0 && state.mode !== "levelComplete" && state.mode !== "victory")) return;
 
     const progress = 1 - Math.max(0, remaining) / 1000;
     const scale = 0.55 + progress * 0.45;
     const y = ROAD_TOP + 25 + progress * 155;
-    const left = TRACK_MIN_X;
-    const right = TRACK_MAX_X;
+    const bounds = getTrackBounds(level.target);
+    const left = state.level === 4 ? bounds.min : TRACK_MIN_X;
+    const right = state.level === 4 ? bounds.max : TRACK_MAX_X;
     const tileWidth = 24 * scale;
     const tileHeight = 6 * scale;
+    const locked = state.level === 4 && !bothTargetsAchieved();
+    const pillarColor = state.level === 4 ? (locked ? "#ff5e65" : "#ffd45c") : "#d7fb5b";
+    const finishText = state.level === 4
+      ? (locked ? "LOCKED · 2 TARGETS REQUIRED" : "CHAMPIONSHIP FINISH")
+      : "FINISH";
 
     ctx.save();
     ctx.fillStyle = "rgba(10, 15, 23, .42)";
     ctx.fillRect(left, y - tileHeight, right - left, tileHeight * 2);
     for (let row = 0; row < 2; row += 1) {
       for (let x = left, column = 0; x < right; x += tileWidth, column += 1) {
-        ctx.fillStyle = (row + column) % 2 === 0 ? "#f4f1e8" : "#202a38";
+        ctx.fillStyle = (row + column) % 2 === 0
+          ? (locked ? "#ff855e" : "#f4f1e8")
+          : "#202a38";
         ctx.fillRect(x, y - tileHeight + row * tileHeight, Math.min(tileWidth, right - x), tileHeight);
       }
     }
 
-    ctx.fillStyle = "#d7fb5b";
-    ctx.fillRect(left, y - 37 * scale, 5 * scale, 37 * scale);
-    ctx.fillRect(right - 5 * scale, y - 37 * scale, 5 * scale, 37 * scale);
-    ctx.font = `800 ${Math.max(7, 12 * scale)}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#fff";
-    ctx.strokeStyle = "#17202c";
-    ctx.lineWidth = 3 * scale;
-    ctx.strokeText("FINISH", WIDTH / 2, y - 22 * scale);
-    ctx.fillText("FINISH", WIDTH / 2, y - 22 * scale);
+    const postHeight = (state.level === 4 ? 52 : 37) * scale;
+    ctx.fillStyle = pillarColor;
+    ctx.fillRect(left, y - postHeight, 5 * scale, postHeight);
+    ctx.fillRect(right - 5 * scale, y - postHeight, 5 * scale, postHeight);
+    if (state.level === 4) {
+      ctx.fillStyle = locked ? "rgba(255, 94, 101, 0.88)" : "rgba(255, 212, 92, 0.94)";
+      ctx.fillRect(left, y - postHeight, right - left, 18 * scale);
+      ctx.fillStyle = "#141b28";
+      ctx.font = `800 ${Math.max(8, 10.5 * scale)}px 'DM Mono', monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(finishText, (left + right) / 2, y - postHeight + 9 * scale);
+    } else {
+      ctx.font = `800 ${Math.max(7, 12 * scale)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = "#17202c";
+      ctx.lineWidth = 3 * scale;
+      ctx.strokeText(finishText, WIDTH / 2, y - 22 * scale);
+      ctx.fillText(finishText, WIDTH / 2, y - 22 * scale);
+    }
     ctx.restore();
   }
 
@@ -1668,8 +2126,124 @@
     ctx.restore();
   }
 
+  function drawChampionshipVictoryScreen() {
+    ctx.save();
+    const bg = ctx.createRadialGradient(WIDTH / 2, 195, 20, WIDTH / 2, 230, 420);
+    bg.addColorStop(0, "rgba(48, 43, 24, 0.88)");
+    bg.addColorStop(0.55, "rgba(15, 22, 36, 0.92)");
+    bg.addColorStop(1, "rgba(10, 14, 24, 0.95)");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    for (const particle of state.victoryParticles) {
+      ctx.save();
+      ctx.translate(particle.x, particle.y);
+      ctx.rotate(particle.rotation);
+      ctx.fillStyle = particle.color;
+      ctx.globalAlpha = 0.88;
+      ctx.fillRect(-particle.size / 2, -particle.size * 0.35, particle.size, particle.size * 0.7);
+      ctx.restore();
+    }
+
+    const pulse = 1 + Math.sin(state.elapsed * 3.8) * 0.06;
+    ctx.save();
+    ctx.translate(WIDTH / 2, 118);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = "rgba(255, 212, 92, 0.16)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 50, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#ffd45c";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(-20, -10, 11, Math.PI * 0.5, Math.PI * 1.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(20, -10, 11, -Math.PI * 0.6, Math.PI * 0.5);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffd45c";
+    ctx.beginPath();
+    ctx.moveTo(-21, -24);
+    ctx.lineTo(21, -24);
+    ctx.quadraticCurveTo(19, 8, 0, 14);
+    ctx.quadraticCurveTo(-19, 8, -21, -24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-5, 13, 10, 13);
+    ctx.fillStyle = "#d7fb5b";
+    ctx.fillRect(-16, 26, 32, 6);
+    ctx.fillStyle = "#17202c";
+    ctx.font = "800 13px 'Space Grotesk', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("★", 0, -6);
+    ctx.restore();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffd45c";
+    ctx.font = "600 11px 'DM Mono', monospace";
+    ctx.fillText("FINAL CHAMPIONSHIP COMPLETE  •  ULTIMATE SKATE CHALLENGE", WIDTH / 2, 184);
+
+    ctx.fillStyle = "#f4f6f8";
+    ctx.font = "700 40px 'Space Grotesk', sans-serif";
+    ctx.fillText("ULTIMATE CHAMPION!", WIDTH / 2, 224);
+
+    ctx.fillStyle = "#c4ccd8";
+    ctx.font = "14px 'Space Grotesk', sans-serif";
+    ctx.fillText("You conquered every hazard, nailed both target zones, and owned all 5 spots.", WIDTH / 2, 258);
+
+    const cardWidth = 650;
+    const cardHeight = 90;
+    const cardX = (WIDTH - cardWidth) / 2;
+    const cardY = 290;
+    ctx.fillStyle = "rgba(17, 25, 39, 0.88)";
+    ctx.fillRect(cardX, cardY, cardWidth, cardHeight);
+    ctx.strokeStyle = "rgba(255, 212, 92, 0.48)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cardX, cardY, cardWidth, cardHeight);
+
+    const rank = state.lives === 3 && state.balance >= 75
+      ? "S-RANK"
+      : state.lives >= 2 ? "A-RANK" : "PRO CHAMP";
+    const stats = [
+      { label: "FINAL SCORE", value: Math.floor(state.score).toLocaleString(), color: "#d7fb5b" },
+      { label: "TARGET ZONES", value: "2 / 2 CLEAR", color: "#65e8dc" },
+      { label: "TIME BONUS", value: `+${state.lastTimeBonus}`, color: "#ffd45c" },
+      { label: "CHAMP RANK", value: rank, color: "#71e493" }
+    ];
+    const colWidth = cardWidth / stats.length;
+    stats.forEach((stat, index) => {
+      const cx = cardX + colWidth * (index + 0.5);
+      if (index > 0) {
+        ctx.strokeStyle = "rgba(192, 204, 226, 0.14)";
+        ctx.beginPath();
+        ctx.moveTo(cardX + colWidth * index, cardY + 16);
+        ctx.lineTo(cardX + colWidth * index, cardY + cardHeight - 16);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#8d98aa";
+      ctx.font = "500 10px 'DM Mono', monospace";
+      ctx.fillText(stat.label, cx, cardY + 29);
+      ctx.fillStyle = stat.color;
+      ctx.font = "700 20px 'Space Grotesk', sans-serif";
+      ctx.fillText(stat.value, cx, cardY + 58);
+    });
+
+    ctx.fillStyle = "#d7fb5b";
+    ctx.font = "600 11px 'DM Mono', monospace";
+    ctx.fillText("PRESS ENTER OR CLICK RUN IT BACK TO PLAY AGAIN", WIDTH / 2, 418);
+    ctx.restore();
+  }
+
   function drawOverlay() {
     if (state.mode === "playing" || (state.mode === "ready" && !ui.mainMenu.hidden)) return;
+    if (state.mode === "victory") {
+      drawChampionshipVictoryScreen();
+      return;
+    }
     ctx.fillStyle = "rgba(12, 17, 27, .57)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     let title = "READY TO ROLL?";
@@ -1692,14 +2266,20 @@
           : state.level === 2
             ? "Rush zones cleared! You held your line at speed."
             : state.level === 3
-              ? "You read the warnings, cleared the hazards and held your balance."
+              ? "You read the warnings, cleared the hazards and held your balance. Ultimate Skate Challenge unlocked!"
               : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
-    } else if (state.mode === "victory") {
-      title = "FIVE FOR FIVE!";
-      subtitle = `You owned every spot. Final score: ${Math.floor(state.score).toLocaleString()}.`;
     } else if (state.mode === "gameover") {
-      title = state.timeLeft <= 0 ? "TIME'S UP" : "WIPEOUT";
-      subtitle = "Every great run has a reset. Get back out there.";
+      if (state.finishFailed) {
+        const missed = state.targetObjectives
+          .filter(objective => !objective.achieved)
+          .map(objective => objective.shortLabel)
+          .join(" & ");
+        title = "FINISH LOCKED";
+        subtitle = `Missing ${missed || "target objectives"} — reach both target zones with required balance!`;
+      } else {
+        title = state.timeLeft <= 0 ? "TIME'S UP" : "WIPEOUT";
+        subtitle = "Every great run has a reset. Get back out there.";
+      }
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -1719,7 +2299,9 @@
       : "NEXT LEVEL";
     const prompt = state.mode === "levelComplete"
       ? `PRESS ENTER FOR ${nextLevelName}`
-      : state.mode === "paused" ? "ENTER / ESC TO CONTINUE" : "PRESS ENTER OR CLICK START RUN";
+      : state.mode === "paused"
+        ? "ENTER / ESC TO CONTINUE"
+        : state.mode === "gameover" ? "PRESS ENTER OR CLICK TRY AGAIN" : "PRESS ENTER OR CLICK START RUN";
     ctx.fillText(prompt, WIDTH / 2, 328);
   }
 
@@ -1730,6 +2312,7 @@
       ctx.translate(Math.sin(state.elapsed * 96) * shake, Math.cos(state.elapsed * 83) * shake * 0.55);
     }
     drawBackground();
+    drawTargetZones();
     drawFinishLine();
     for (const pickup of state.pickups) drawPickup(pickup);
     for (const obstacle of state.obstacles) drawObstacle(obstacle);
