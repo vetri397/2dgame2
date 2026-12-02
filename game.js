@@ -44,7 +44,7 @@
   const PLAYER_COLLISION_HALF_DEPTH = 14;
   const levels = [
     { name: "Skate Starter", difficulty: "Easy", speed: 210, target: 4800, time: 65, gap: [1000, 1300], balance: 0.72 },
-    { name: "Downtown", speed: 280, target: 6100, time: 45, gap: [520, 700], balance: 1.15 },
+    { name: "Obstacle Run", difficulty: "Easy to Medium", speed: 250, target: 6100, time: 45, gap: [520, 700], balance: 0.95 },
     { name: "The Underpass", speed: 320, target: 6800, time: 43, gap: [460, 630], balance: 1.3 },
     { name: "Rooftops", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
     { name: "Neon Mile", speed: 400, target: 8000, time: 40, gap: [370, 520], balance: 1.7 }
@@ -69,6 +69,21 @@
     { distance: 2450, x: 520, kind: "cone" },
     { distance: 3550, x: 430, kind: "box" },
     { distance: 4350, x: 630, kind: "ramp" }
+  ];
+  const obstacleRunObstacles = [
+    { distance: 1000, x: 300, kind: "cone" },
+    { distance: 1570, x: 570, kind: "box" },
+    { distance: 1790, x: 570, kind: "cone" },
+    { distance: 2520, x: 380, kind: "barrier" },
+    { distance: 2520, x: 660, kind: "cone" },
+    { distance: 3340, x: 520, kind: "box" },
+    { distance: 3560, x: 520, kind: "barrier" },
+    { distance: 4340, x: 340, kind: "cone" },
+    { distance: 4340, x: 635, kind: "box" },
+    { distance: 5050, x: 475, kind: "box" },
+    { distance: 5270, x: 475, kind: "barrier" },
+    { distance: 5840, x: 300, kind: "cone" },
+    { distance: 5840, x: 660, kind: "barrier" }
   ];
   const keys = new Set();
   let audioContext = null;
@@ -103,7 +118,7 @@
     screenShake: 0,
     impactEffects: [],
     obstacles: [],
-    starterObstacleIndex: 0,
+    courseObstacleIndex: 0,
     pickups: [],
     nextSpawn: 440,
     sceneryOffset: 0,
@@ -119,6 +134,10 @@
 
   function currentLevel() {
     return levels[state.level];
+  }
+
+  function isLevelUnlocked(index) {
+    return index === 0 || state.completedLevels.has(index - 1);
   }
 
   function starterInstruction() {
@@ -157,7 +176,7 @@
     state.screenShake = 0;
     state.impactEffects = [];
     state.obstacles = [];
-    state.starterObstacleIndex = 0;
+    state.courseObstacleIndex = 0;
     state.pickups = [];
     state.nextSpawn = 440;
     state.elapsed = 0;
@@ -252,7 +271,7 @@
       item.classList.toggle("is-active", index === state.level);
       item.classList.toggle("is-complete", completed);
       const label = item.querySelector(".level-state");
-      label.textContent = completed ? "CLEAR" : index === state.level ? "NOW" : index < state.level ? "OPEN" : "LOCKED";
+      label.textContent = completed ? "CLEAR" : index === state.level ? "NOW" : isLevelUnlocked(index) ? "OPEN" : "LOCKED";
     });
     updateButton();
   }
@@ -269,13 +288,16 @@
       ui.modalKicker.textContent = "CHOOSE YOUR SPOT";
       ui.modalTitle.textContent = "Level selection";
       ui.modalBody.innerHTML = `
-        <p class="modal-copy">Choose a location and set your own pace. Every spot is ready to ride.</p>
-        <div class="modal-level-grid">${levels.map((level, index) => `
-          <button class="modal-option" type="button" data-level-index="${index}" aria-pressed="${index === state.level}">
+        <p class="modal-copy">Clear each spot to unlock the next. Complete Skate Starter to open Obstacle Run.</p>
+        <div class="modal-level-grid">${levels.map((level, index) => {
+          const unlocked = isLevelUnlocked(index);
+          return `
+          <button class="modal-option" type="button" data-level-index="${index}" aria-pressed="${index === state.level}" aria-disabled="${!unlocked}" ${unlocked ? "" : "disabled"}>
             <span class="modal-option-number">${String(index + 1).padStart(2, "0")}</span>
             <span class="modal-option-name">${level.name}</span>
-            <span class="modal-option-meta">${level.difficulty || ["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "ELITE"][index]}</span>
-          </button>`).join("")}
+            <span class="modal-option-meta">${level.difficulty || ["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "ELITE"][index]}${unlocked ? "" : " · LOCKED"}</span>
+          </button>`;
+        }).join("")}
         </div>
         <button class="modal-primary" id="playSelectedLevel" type="button"><span>PLAY LEVEL ${String(state.level + 1).padStart(2, "0")}</span><span>→</span></button>`;
     } else if (type === "howto") {
@@ -323,7 +345,7 @@
   }
 
   function selectLevel(index) {
-    if (!Number.isInteger(index) || index < 0 || index >= levels.length) return;
+    if (!Number.isInteger(index) || index < 0 || index >= levels.length || !isLevelUnlocked(index)) return;
     state.level = index;
     resetLevel();
     ui.modalBody.querySelectorAll("[data-level-index]").forEach((button, buttonIndex) => {
@@ -519,15 +541,18 @@
 
   function spawnObjects() {
     const level = currentLevel();
-    if (state.level === 0) {
+    const fixedCourse = state.level === 0
+      ? starterObstacles
+      : state.level === 1 ? obstacleRunObstacles : null;
+    if (fixedCourse) {
       while (
-        state.starterObstacleIndex < starterObstacles.length &&
-        state.distance + 900 >= starterObstacles[state.starterObstacleIndex].distance
+        state.courseObstacleIndex < fixedCourse.length &&
+        state.distance + 900 >= fixedCourse[state.courseObstacleIndex].distance
       ) {
-        const starter = starterObstacles[state.starterObstacleIndex];
-        const spec = obstacleSpecs[starter.kind];
+        const courseObstacle = fixedCourse[state.courseObstacleIndex];
+        const spec = obstacleSpecs[courseObstacle.kind];
         state.obstacles.push({
-          ...starter,
+          ...courseObstacle,
           width: spec.width,
           depth: spec.depth,
           height: spec.height,
@@ -536,7 +561,7 @@
           jumpable: spec.jumpable,
           hit: false
         });
-        state.starterObstacleIndex += 1;
+        state.courseObstacleIndex += 1;
       }
       return;
     }
@@ -1464,10 +1489,14 @@
       title = "TAKE A BREATHER";
       subtitle = "Press Enter or Esc when you're ready.";
     } else if (state.mode === "levelComplete") {
-      title = state.level === 0 ? "SKATE STARTER CLEARED!" : "SPOT CLEARED!";
+      title = state.level === 0
+        ? "SKATE STARTER CLEARED!"
+        : state.level === 1 ? "OBSTACLE RUN CLEARED!" : "SPOT CLEARED!";
       subtitle = state.level === 0
         ? "Great ride! You learned steering, balance and jumping."
-        : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
+        : state.level === 1
+          ? "Great timing! You cleared every obstacle combination."
+          : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
     } else if (state.mode === "victory") {
       title = "FIVE FOR FIVE!";
       subtitle = `You owned every spot. Final score: ${Math.floor(state.score).toLocaleString()}.`;
@@ -1489,7 +1518,7 @@
     ctx.fillStyle = "#d7fb5b";
     ctx.font = "10px 'DM Mono', monospace";
     const prompt = state.mode === "levelComplete"
-      ? state.level === 0 ? "PRESS ENTER FOR DOWNTOWN" : "PRESS ENTER FOR NEXT LEVEL"
+      ? state.level === 0 ? "PRESS ENTER FOR OBSTACLE RUN" : state.level === 1 ? "PRESS ENTER FOR THE UNDERPASS" : "PRESS ENTER FOR NEXT LEVEL"
       : state.mode === "paused" ? "ENTER / ESC TO CONTINUE" : "PRESS ENTER OR CLICK START RUN";
     ctx.fillText(prompt, WIDTH / 2, 328);
   }

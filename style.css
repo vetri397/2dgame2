@@ -185,6 +185,8 @@ button { font: inherit; }
 .modal-option { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 12px; border: 1px solid #d9e3ed1c; border-radius: 5px; background: #ffffff06; color: var(--ink); text-align: left; cursor: pointer; transition: border-color .16s, background .16s, transform .16s; }
 .modal-option:hover { transform: translateX(2px); border-color: #d7fb5b80; background: #d7fb5b0b; }
 .modal-option[aria-pressed="true"] { border-color: #d7fb5b; background: #d7fb5b14; }
+.modal-option:disabled { opacity: .48; cursor: not-allowed; }
+.modal-option:disabled:hover { transform: none; border-color: #d9e3ed1c; background: #ffffff06; }
 .modal-option-number { color: var(--lime); font-family: "DM Mono", Consolas, monospace; font-size: 10px; }
 .modal-option-name { font-size: 11px; font-weight: 600; }
 .modal-option-meta { color: #8e9aab; font-size: 8px; }
