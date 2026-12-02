@@ -15,6 +15,7 @@
     balancePercent: document.getElementById("balancePercent"),
     progress: document.getElementById("progressFill"),
     tutorialTip: document.getElementById("tutorialTip"),
+    tutorialBadge: document.getElementById("tutorialBadge"),
     tutorialInstruction: document.getElementById("tutorialInstruction"),
     levelList: document.getElementById("levelList"),
     playButton: document.getElementById("playButton"),
@@ -45,7 +46,7 @@
   const levels = [
     { name: "Skate Starter", difficulty: "Easy", speed: 210, target: 4800, time: 65, gap: [1000, 1300], balance: 0.72 },
     { name: "Obstacle Run", difficulty: "Easy to Medium", speed: 250, target: 6100, time: 45, gap: [520, 700], balance: 0.95 },
-    { name: "The Underpass", speed: 320, target: 6800, time: 43, gap: [460, 630], balance: 1.3 },
+    { name: "Speed Rush", difficulty: "Medium", speed: 320, target: 6800, time: 43, gap: [460, 630], balance: 1.3 },
     { name: "Rooftops", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
     { name: "Neon Mile", speed: 400, target: 8000, time: 40, gap: [370, 520], balance: 1.7 }
   ];
@@ -84,6 +85,30 @@
     { distance: 5270, x: 475, kind: "barrier" },
     { distance: 5840, x: 300, kind: "cone" },
     { distance: 5840, x: 660, kind: "barrier" }
+  ];
+  const speedRushObstacles = [
+    { distance: 900, x: 320, kind: "cone" },
+    { distance: 1240, x: 650, kind: "box" },
+    { distance: 1660, x: 465, kind: "barrier" },
+    { distance: 1920, x: 465, kind: "cone" },
+    { distance: 2500, x: 300, kind: "box" },
+    { distance: 2500, x: 660, kind: "barrier" },
+    { distance: 2860, x: 500, kind: "cone" },
+    { distance: 3120, x: 500, kind: "barrier" },
+    { distance: 3700, x: 500, kind: "barrier" },
+    { distance: 3980, x: 500, kind: "box" },
+    { distance: 4580, x: 300, kind: "cone" },
+    { distance: 4580, x: 660, kind: "box" },
+    { distance: 5000, x: 480, kind: "barrier" },
+    { distance: 5280, x: 480, kind: "box" },
+    { distance: 5560, x: 480, kind: "barrier" },
+    { distance: 6250, x: 300, kind: "cone" },
+    { distance: 6250, x: 660, kind: "barrier" }
+  ];
+  const speedRushBoostSections = [
+    { start: 1450, end: 2150 },
+    { start: 3450, end: 4150 },
+    { start: 4900, end: 5700 }
   ];
   const keys = new Set();
   let audioContext = null;
@@ -138,6 +163,33 @@
 
   function isLevelUnlocked(index) {
     return index === 0 || state.completedLevels.has(index - 1);
+  }
+
+  function getTrackBounds() {
+    return state.level === 2
+      ? { min: 180, max: WIDTH - 180 }
+      : { min: TRACK_MIN_X, max: TRACK_MAX_X };
+  }
+
+  function activeSpeedRushSection(distance = state.distance) {
+    if (state.level !== 2) return null;
+    return speedRushBoostSections.find(section => distance >= section.start && distance < section.end) || null;
+  }
+
+  function speedRushInstruction() {
+    const activeSection = activeSpeedRushSection();
+    if (activeSection) {
+      const sectionNumber = speedRushBoostSections.indexOf(activeSection) + 1;
+      return `RUSH ZONE ${sectionNumber}: Stay balanced and upright to activate the +10% speed boost.`;
+    }
+
+    const nextSection = speedRushBoostSections.find(section => state.distance < section.start);
+    if (nextSection) {
+      const sectionNumber = speedRushBoostSections.indexOf(nextSection) + 1;
+      return `DISTANCE CHALLENGE: Rush zone ${sectionNumber} starts at ${Math.floor(nextSection.start / 10)}m. Stay on the narrow line.`;
+    }
+
+    return `FINAL SPRINT: Reach ${Math.floor(currentLevel().target / 10)}m. Land centered and hold your balance.`;
   }
 
   function starterInstruction() {
@@ -258,10 +310,14 @@
     ui.balanceLabel.style.color = balanceState === "stable" ? "#71e493" : balanceState === "warning" ? "#ffd45c" : "#ff5e65";
     ui.progress.style.width = `${progress * 100}%`;
     ui.progress.parentElement.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
-    const showTutorial = state.level === 0 && state.mode === "playing";
-    ui.tutorialTip.hidden = !showTutorial;
-    if (showTutorial) {
-      const instruction = starterInstruction();
+    const showCourseTip = state.mode === "playing" && (state.level === 0 || state.level === 2);
+    ui.tutorialTip.hidden = !showCourseTip;
+    if (showCourseTip) {
+      const instruction = state.level === 0 ? starterInstruction() : speedRushInstruction();
+      const badge = state.level === 0 ? "COACH TIP" : "RUSH CHALLENGE";
+      if (ui.tutorialBadge.textContent !== badge) {
+        ui.tutorialBadge.textContent = badge;
+      }
       if (ui.tutorialInstruction.textContent !== instruction) {
         ui.tutorialInstruction.textContent = instruction;
       }
@@ -543,7 +599,9 @@
     const level = currentLevel();
     const fixedCourse = state.level === 0
       ? starterObstacles
-      : state.level === 1 ? obstacleRunObstacles : null;
+      : state.level === 1
+        ? obstacleRunObstacles
+        : state.level === 2 ? speedRushObstacles : null;
     if (fixedCourse) {
       while (
         state.courseObstacleIndex < fixedCourse.length &&
@@ -736,13 +794,16 @@
     const startingSpeed = state.level === 0
       ? level.speed * 0.72
       : Math.max(level.speed * 0.72, levels[state.level - 1].speed);
+    const boostSection = activeSpeedRushSection();
+    const speedRushBoostActive = boostSection !== null && state.balance > 35 &&
+      !recovering && !crouchingOnGround;
     const targetSpeed = (startingSpeed + (level.speed - startingSpeed) * easedProgress) *
-      (crouchingOnGround ? 0.82 : 1);
+      (speedRushBoostActive ? 1.1 : 1) * (crouchingOnGround ? 0.82 : 1);
     const response = targetSpeed > state.speed ? 2.8 : 6;
     state.speed += (targetSpeed - state.speed) * (1 - Math.exp(-response * dt));
     const speed = state.speed;
     state.speedBoostActive = !recovering && !crouchingOnGround && state.balance > 35 &&
-      speed >= level.speed * 0.88;
+      (state.level === 2 ? speedRushBoostActive : speed >= level.speed * 0.88);
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     state.score += speed * dt * 0.055;
@@ -753,8 +814,9 @@
     const steeringResponse = steer === 0 ? 7 : 12;
     state.playerVelocityX += (targetVelocity - state.playerVelocityX) * Math.min(1, dt * steeringResponse);
     state.playerX += state.playerVelocityX * dt;
-    if (state.playerX < TRACK_MIN_X || state.playerX > TRACK_MAX_X) {
-      state.playerX = Math.max(TRACK_MIN_X, Math.min(TRACK_MAX_X, state.playerX));
+    const trackBounds = getTrackBounds();
+    if (state.playerX < trackBounds.min || state.playerX > trackBounds.max) {
+      state.playerX = Math.max(trackBounds.min, Math.min(trackBounds.max, state.playerX));
       state.playerVelocityX = 0;
     }
 
@@ -1041,7 +1103,7 @@
 
   function drawTrackMarkings() {
     const offset = (state.distance * 0.92) % 132;
-    const trim = state.level === 4 ? "#ff6587" : "#d7fb5b";
+    const trim = state.level === 4 ? "#ff6587" : state.level === 2 ? "#65e8dc" : "#d7fb5b";
     ctx.fillStyle = trim;
     ctx.fillRect(0, ROAD_TOP + 3, WIDTH, 3);
     ctx.globalAlpha = 0.85;
@@ -1076,21 +1138,22 @@
   function drawTrackBoundaries() {
     const top = ROAD_TOP + 6;
     const trackHeight = ROAD_BOTTOM - top;
-    const boundaryColor = state.level === 4 ? "#ff6587" : "#d7fb5b";
+    const bounds = getTrackBounds();
+    const boundaryColor = state.level === 4 ? "#ff6587" : state.level === 2 ? "#65e8dc" : "#d7fb5b";
     ctx.fillStyle = "rgba(13, 20, 30, .42)";
-    ctx.fillRect(0, top, TRACK_MIN_X, trackHeight);
-    ctx.fillRect(TRACK_MAX_X, top, WIDTH - TRACK_MAX_X, trackHeight);
+    ctx.fillRect(0, top, bounds.min, trackHeight);
+    ctx.fillRect(bounds.max, top, WIDTH - bounds.max, trackHeight);
 
     ctx.fillStyle = boundaryColor;
     ctx.globalAlpha = 0.82;
-    ctx.fillRect(TRACK_MIN_X, top, 3, trackHeight);
-    ctx.fillRect(TRACK_MAX_X - 3, top, 3, trackHeight);
+    ctx.fillRect(bounds.min, top, 3, trackHeight);
+    ctx.fillRect(bounds.max - 3, top, 3, trackHeight);
     ctx.globalAlpha = 1;
 
     ctx.fillStyle = "rgba(238, 244, 238, .62)";
     for (let y = top + 8; y < ROAD_BOTTOM - 8; y += 24) {
-      ctx.fillRect(TRACK_MIN_X + 5, y, 3, 10);
-      ctx.fillRect(TRACK_MAX_X - 8, y, 3, 10);
+      ctx.fillRect(bounds.min + 5, y, 3, 10);
+      ctx.fillRect(bounds.max - 8, y, 3, 10);
     }
   }
 
@@ -1491,11 +1554,15 @@
     } else if (state.mode === "levelComplete") {
       title = state.level === 0
         ? "SKATE STARTER CLEARED!"
-        : state.level === 1 ? "OBSTACLE RUN CLEARED!" : "SPOT CLEARED!";
+        : state.level === 1
+          ? "OBSTACLE RUN CLEARED!"
+          : state.level === 2 ? "SPEED RUSH CLEARED!" : "SPOT CLEARED!";
       subtitle = state.level === 0
         ? "Great ride! You learned steering, balance and jumping."
         : state.level === 1
           ? "Great timing! You cleared every obstacle combination."
+          : state.level === 2
+            ? "Rush zones cleared! You held your line at speed."
           : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
     } else if (state.mode === "victory") {
       title = "FIVE FOR FIVE!";
@@ -1517,8 +1584,11 @@
     ctx.fillText(subtitle, WIDTH / 2, 283);
     ctx.fillStyle = "#d7fb5b";
     ctx.font = "10px 'DM Mono', monospace";
+    const nextLevelName = state.level < levels.length - 1
+      ? levels[state.level + 1].name.toUpperCase()
+      : "NEXT LEVEL";
     const prompt = state.mode === "levelComplete"
-      ? state.level === 0 ? "PRESS ENTER FOR OBSTACLE RUN" : state.level === 1 ? "PRESS ENTER FOR THE UNDERPASS" : "PRESS ENTER FOR NEXT LEVEL"
+      ? `PRESS ENTER FOR ${nextLevelName}`
       : state.mode === "paused" ? "ENTER / ESC TO CONTINUE" : "PRESS ENTER OR CLICK START RUN";
     ctx.fillText(prompt, WIDTH / 2, 328);
   }
