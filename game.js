@@ -247,6 +247,14 @@
   ];
   const keys = new Set();
   let audioContext = null;
+  let audioBus = null;
+  let rollingSource = null;
+  let rollingFilter = null;
+  let rollingGain = null;
+  let rollingGainTarget = 0;
+  let rollingFilterTarget = 260;
+  const soundEventTimes = Object.create(null);
+  const soundCooldowns = { collision: 0.14, balanceWarning: 1.2, speedBoost: 1.2 };
   const state = {
     mode: "ready",
     level: 0,
@@ -830,16 +838,16 @@
       ui.modalKicker.textContent = "MAKE IT YOUR SESSION";
       ui.modalTitle.textContent = "Sound settings";
       ui.modalBody.innerHTML = `
-        <p class="modal-copy">Tune the skate session sound effects to your liking.</p>
+        <p class="modal-copy">Tune the skate session audio to your liking. Rolling ambience fades down when you stop.</p>
         <div class="sound-settings">
           <div class="setting-row">
-            <span>Sound effects<small>Ollies, pickups and wipeouts</small></span>
+            <span>Game audio<small>Rolling, jumps, boosts and impacts</small></span>
             <button class="setting-toggle" id="dialogSoundToggle" type="button" role="switch" aria-checked="${!state.muted}">${state.muted ? "OFF" : "ON"}</button>
           </div>
           <div class="volume-control">
-            <label for="soundVolume">Effects volume</label>
+            <label for="soundVolume">Master volume</label>
             <output id="soundVolumeValue">${Math.round(state.soundVolume * 100)}%</output>
-            <input id="soundVolume" type="range" min="0" max="1" step="0.05" value="${state.soundVolume}" aria-label="Sound effects volume">
+            <input id="soundVolume" type="range" min="0" max="1" step="0.05" value="${state.soundVolume}" aria-label="Game audio volume">
           </div>
         </div>
         <button class="modal-primary" type="button" data-close-menu-dialog><span>DONE</span><span>✓</span></button>`;
@@ -876,6 +884,9 @@
 
   function setMuted(muted) {
     state.muted = muted;
+    if (!muted) ensureAudioContext();
+    updateAudioMix();
+    updateRollingSound();
     ui.soundButton.setAttribute("aria-pressed", String(!muted));
     ui.soundButton.textContent = muted ? "SOUND OFF" : "SOUND ON";
     const toggle = document.getElementById("dialogSoundToggle");
@@ -1189,7 +1200,9 @@
   }
 
   function changeBalance(amount) {
+    const previousBalance = state.balance;
     state.balance = Math.max(0, Math.min(100, state.balance + amount));
+    if (previousBalance > 65 && state.balance <= 65) playSfx("balanceWarning");
   }
 
   function updateBalance(dt, level) {
@@ -1219,6 +1232,7 @@
         changeBalance(-landingPenalty);
         setPlayerAnimation("landing", 0.28);
         spawnDustBurst(8, 0.9);
+        playSfx("landing");
         if (state.balance <= 0) {
           state.clearedObstacleThisJump = false;
           triggerWipeout();
@@ -1265,7 +1279,7 @@
   }
 
   function triggerWipeout() {
-    playTone(125, 0.22, "sawtooth");
+    playSfx("collision");
     state.fallDirection = state.steerInput || Math.sign(state.lean) || 1;
     state.jumpTime = 0;
     state.clearedObstacleThisJump = false;
@@ -1283,6 +1297,7 @@
       state.loseReason = "balance";
       state.mode = "gameover";
       state.speed = 0;
+      playSfx("gameOver");
     }
     updateInterface();
   }
@@ -1347,7 +1362,7 @@
   }
 
   function triggerLose(reason) {
-    playTone(118, 0.28, "sawtooth");
+    playSfx("gameOver");
     state.loseReason = reason;
     state.finishFailed = reason === "targets" || reason === "finishBalance";
     state.mode = "gameover";
@@ -1415,9 +1430,7 @@
     }
     if (state.mode === "victory") {
       spawnVictoryConfetti();
-      playTone(523.25, 0.12, "triangle");
-      setTimeout(() => playTone(659.25, 0.12, "triangle"), 110);
-      setTimeout(() => playTone(783.99, 0.18, "triangle"), 220);
+      playSfx("victory");
     }
     updateInterface();
   }
@@ -1485,6 +1498,7 @@
       state.steerInput = 0;
       state.crouching = false;
       updateMovementAnimation();
+      updateRollingSound();
       return;
     }
     const level = currentLevel();
@@ -1506,8 +1520,10 @@
     const response = targetSpeed > state.speed ? 2.8 : 6;
     state.speed += (targetSpeed - state.speed) * (1 - Math.exp(-response * dt));
     const speed = state.speed;
+    const wasSpeedBoostActive = state.speedBoostActive;
     state.speedBoostActive = !recovering && !crouchingOnGround && state.balance > 35 &&
       (state.level === 2 ? speedRushBoostActive : speed >= level.speed * 0.88 || speedRushBoostActive);
+    if (state.speedBoostActive && !wasSpeedBoostActive) playSfx("speedBoost");
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     addScore(speed * dt * 0.06, "distance");
@@ -1565,6 +1581,7 @@
         addScore(-(40 + spec.severity * 15));
         state.combo = 1;
         state.avoidStreak = 0;
+        playSfx("collision");
         spawnImpactEffect(projection.x, effectY, spec.damage, spec.severity, `-${spec.damage} BAL`);
         if (state.balance <= 0) triggerWipeout();
       }
@@ -1609,6 +1626,7 @@
     }
     updateMovementAnimation();
     updateInterface();
+    updateRollingSound();
   }
 
   function drawBackground() {
@@ -2492,26 +2510,143 @@
       state.jumpTime = 0.68;
       state.clearedObstacleThisJump = false;
       setPlayerAnimation("jumping", 0.68);
-      playTone(360, 0.07, "sine");
+      playSfx("jump");
     }
   }
 
-  function playTone(frequency, duration, type) {
-    if (state.muted || state.soundVolume <= 0) return;
+  function ensureAudioContext() {
+    if (state.muted) return null;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    if (!audioContext) audioContext = new AudioContextClass();
-    if (audioContext.state === "suspended") audioContext.resume();
+    if (!AudioContextClass) return null;
+    if (!audioContext) {
+      audioContext = new AudioContextClass();
+      audioBus = audioContext.createGain();
+      audioBus.gain.value = 0;
+      audioBus.connect(audioContext.destination);
+
+      const sampleRate = audioContext.sampleRate;
+      const buffer = audioContext.createBuffer(1, sampleRate, sampleRate);
+      const samples = buffer.getChannelData(0);
+      const fadeSamples = Math.max(1, Math.floor(sampleRate * 0.005));
+      for (let i = 0; i < samples.length; i += 1) {
+        const edgeFade = Math.min(1, i / fadeSamples, (samples.length - i - 1) / fadeSamples);
+        samples[i] = (Math.random() * 2 - 1) * Math.max(0, edgeFade);
+      }
+
+      rollingSource = audioContext.createBufferSource();
+      rollingSource.buffer = buffer;
+      rollingSource.loop = true;
+      rollingFilter = audioContext.createBiquadFilter();
+      rollingFilter.type = "lowpass";
+      rollingFilter.frequency.value = rollingFilterTarget;
+      rollingGain = audioContext.createGain();
+      rollingGain.gain.value = 0;
+      rollingSource.connect(rollingFilter);
+      rollingFilter.connect(rollingGain);
+      rollingGain.connect(audioBus);
+      rollingSource.start();
+    }
+    if (audioContext.state === "suspended") {
+      const resumeRequest = audioContext.resume();
+      if (resumeRequest && typeof resumeRequest.catch === "function") {
+        resumeRequest.catch(error => console.warn("Skate Sprint audio could not resume:", error));
+      }
+    }
+    return audioContext;
+  }
+
+  function updateAudioMix() {
+    if (!audioContext || !audioBus) return;
+    const now = audioContext.currentTime;
+    const targetVolume = state.muted ? 0 : Math.max(0, Math.min(1, state.soundVolume));
+    audioBus.gain.cancelScheduledValues(now);
+    audioBus.gain.setValueAtTime(audioBus.gain.value, now);
+    audioBus.gain.linearRampToValueAtTime(targetVolume, now + 0.07);
+  }
+
+  function updateRollingSound() {
+    if (!audioContext || !rollingGain || !rollingFilter) return;
+    const now = audioContext.currentTime;
+    const levelSpeed = Math.max(1, currentLevel().speed);
+    const speedRatio = Math.max(0, Math.min(1, state.speed / levelSpeed));
+    const isRolling = !state.muted && state.mode === "playing" &&
+      state.playerAnimation !== "falling" && state.speed > 20;
+    const targetGain = isRolling ? 0.004 + speedRatio * 0.014 : 0;
+    const targetFilter = 240 + speedRatio * 360;
+
+    if (Math.abs(targetGain - rollingGainTarget) >= 0.001) {
+      rollingGain.gain.cancelScheduledValues(now);
+      rollingGain.gain.setTargetAtTime(targetGain, now, 0.12);
+      rollingGainTarget = targetGain;
+    }
+    if (Math.abs(targetFilter - rollingFilterTarget) >= 8) {
+      rollingFilter.frequency.cancelScheduledValues(now);
+      rollingFilter.frequency.setTargetAtTime(targetFilter, now, 0.15);
+      rollingFilterTarget = targetFilter;
+    }
+  }
+
+  function playSfx(name) {
+    const context = ensureAudioContext();
+    if (!context || state.soundVolume <= 0) return;
+    const now = context.currentTime;
+    const cooldown = soundCooldowns[name] || 0;
+    if (soundEventTimes[name] !== undefined && now - soundEventTimes[name] < cooldown) return;
+    soundEventTimes[name] = now;
+
+    switch (name) {
+      case "jump":
+        playTone(240, 0.14, "triangle", 0.055, 590);
+        playTone(510, 0.09, "sine", 0.022, 760, 0.025);
+        break;
+      case "landing":
+        playTone(165, 0.12, "triangle", 0.065, 78);
+        playTone(520, 0.055, "square", 0.016, 220, 0.008);
+        break;
+      case "collision":
+        playTone(112, 0.2, "sawtooth", 0.075, 48);
+        playTone(72, 0.14, "triangle", 0.035, 52, 0.012);
+        break;
+      case "balanceWarning":
+        playTone(760, 0.12, "sine", 0.035, 520);
+        break;
+      case "speedBoost":
+        playTone(320, 0.22, "triangle", 0.055, 900);
+        playTone(660, 0.13, "sine", 0.022, 980, 0.04);
+        break;
+      case "victory":
+        playTone(523.25, 0.22, "triangle", 0.055, 523.25, 0);
+        playTone(659.25, 0.24, "triangle", 0.055, 659.25, 0.09);
+        playTone(783.99, 0.34, "triangle", 0.065, 783.99, 0.18);
+        break;
+      case "gameOver":
+        playTone(260, 0.42, "sawtooth", 0.07, 72);
+        playTone(140, 0.32, "triangle", 0.032, 52, 0.06);
+        break;
+      default:
+        return;
+    }
+  }
+
+  function playTone(frequency, duration, type, volume = 0.06, endFrequency = frequency, delay = 0) {
+    const context = ensureAudioContext();
+    if (!context || state.soundVolume <= 0) return;
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
+    const startAt = context.currentTime + Math.max(0, delay);
+    const peak = Math.min(0.1, Math.max(0.001, volume));
     oscillator.type = type;
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.08 * state.soundVolume, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    if (endFrequency !== frequency) {
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), startAt + duration * 0.85);
+    }
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(peak, startAt + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
     oscillator.connect(gain);
-    gain.connect(audioContext.destination);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + duration);
+    gain.connect(audioBus);
+    oscillator.start(startAt);
+    oscillator.stop(startAt + duration + 0.015);
   }
 
   function onKeyDown(event) {
@@ -2571,7 +2706,10 @@
   });
   ui.modalBody.addEventListener("input", event => {
     if (event.target.id !== "soundVolume") return;
-    state.soundVolume = Number(event.target.value);
+    const volume = Number(event.target.value);
+    if (!Number.isFinite(volume)) return;
+    state.soundVolume = Math.max(0, Math.min(1, volume));
+    updateAudioMix();
     const output = document.getElementById("soundVolumeValue");
     if (output) output.value = `${Math.round(state.soundVolume * 100)}%`;
   });
