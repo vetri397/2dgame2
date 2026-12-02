@@ -47,7 +47,7 @@
     { name: "Skate Starter", difficulty: "Easy", speed: 210, target: 4800, time: 65, gap: [1000, 1300], balance: 0.72 },
     { name: "Obstacle Run", difficulty: "Easy to Medium", speed: 250, target: 6100, time: 45, gap: [520, 700], balance: 0.95 },
     { name: "Speed Rush", difficulty: "Medium", speed: 320, target: 6800, time: 43, gap: [460, 630], balance: 1.3 },
-    { name: "Rooftops", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
+    { name: "Hazard Zone", difficulty: "Hard", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
     { name: "Neon Mile", speed: 400, target: 8000, time: 40, gap: [370, 520], balance: 1.7 }
   ];
   const obstacleSpecs = {
@@ -110,6 +110,23 @@
     { start: 3450, end: 4150 },
     { start: 4900, end: 5700 }
   ];
+  const narrowTrackSections = [
+    { start: 2450, end: 3500 },
+    { start: 4850, end: 6200 }
+  ];
+  const hazardZoneObstacles = [
+    { distance: 1050, x: 470, kind: "barrier", motion: "sweep", amplitude: 170, period: 3.1, warningDuration: 0.72 },
+    { distance: 1500, x: 450, kind: "barrier", motion: "sweep", amplitude: 160, period: 2.9, warningDuration: 0.68 },
+    { distance: 1900, x: 480, kind: "barrier", motion: "swing", amplitude: 155, period: 2.8, warningDuration: 0.7 },
+    { distance: 2800, x: 360, kind: "box", motion: "slide", amplitude: 180, period: 3.4, warningDuration: 0.75, direction: 1 },
+    { distance: 3200, x: 610, kind: "box", motion: "slide", amplitude: 160, period: 3.1, warningDuration: 0.7, direction: -1 },
+    { distance: 3650, x: 500, kind: "roadblock", motion: "patrol", amplitude: 240, period: 3.0, warningDuration: 0.8 },
+    { distance: 4450, x: 480, kind: "barrier", motion: "sweep", amplitude: 190, period: 2.7, warningDuration: 0.68 },
+    { distance: 4950, x: 500, kind: "barrier", motion: "sweep", amplitude: 190, period: 3.0, warningDuration: 0.72 },
+    { distance: 5350, x: 500, kind: "barrier", motion: "swing", amplitude: 175, period: 2.9, warningDuration: 0.72 },
+    { distance: 6050, x: 390, kind: "box", motion: "slide", amplitude: 145, period: 3.2, warningDuration: 0.75, direction: -1 },
+    { distance: 6800, x: 500, kind: "roadblock", motion: "patrol", amplitude: 230, period: 2.8, warningDuration: 0.75 }
+  ];
   const keys = new Set();
   let audioContext = null;
   const state = {
@@ -165,10 +182,19 @@
     return index === 0 || state.completedLevels.has(index - 1);
   }
 
-  function getTrackBounds() {
-    return state.level === 2
-      ? { min: 180, max: WIDTH - 180 }
-      : { min: TRACK_MIN_X, max: TRACK_MAX_X };
+  function getTrackBounds(distance = state.distance) {
+    if (state.level === 2) return { min: 180, max: WIDTH - 180 };
+    if (state.level === 3) {
+      let narrowing = 0;
+      for (const section of narrowTrackSections) {
+        const approach = Math.max(0, Math.min(1, (distance - (section.start - 450)) / 450));
+        const exit = Math.max(0, Math.min(1, (section.end + 450 - distance) / 450));
+        narrowing = Math.max(narrowing, Math.min(approach, exit));
+      }
+      const inset = narrowing * 140;
+      return { min: TRACK_MIN_X + inset, max: TRACK_MAX_X - inset };
+    }
+    return { min: TRACK_MIN_X, max: TRACK_MAX_X };
   }
 
   function activeSpeedRushSection(distance = state.distance) {
@@ -190,6 +216,25 @@
     }
 
     return `FINAL SPRINT: Reach ${Math.floor(currentLevel().target / 10)}m. Land centered and hold your balance.`;
+  }
+
+  function hazardInstruction() {
+    if (narrowTrackSections.some(section =>
+      state.distance >= section.start - 450 && state.distance < section.end + 450
+    )) {
+      return "NARROW TRACK: The lane is tightening. Center up early and use small balance corrections.";
+    }
+
+    const nextHazard = hazardZoneObstacles.find(hazard => hazard.distance >= state.distance);
+    if (!nextHazard) return "FINAL SPRINT: Watch each amber warning and hold your line to the finish.";
+
+    const guidance = {
+      sweep: "MOVING BARRIER: Watch the amber flash, then jump or cross after it sweeps past.",
+      swing: "SWINGING HAZARD: Read the warning pulse and pass after its arc clears.",
+      slide: "SLIDING BOX: Aim for the gap and jump when the warning marker flashes.",
+      patrol: "MOVING ROADBLOCK: Follow its patrol and react early to the warning."
+    };
+    return guidance[nextHazard.motion];
   }
 
   function starterInstruction() {
@@ -310,11 +355,15 @@
     ui.balanceLabel.style.color = balanceState === "stable" ? "#71e493" : balanceState === "warning" ? "#ffd45c" : "#ff5e65";
     ui.progress.style.width = `${progress * 100}%`;
     ui.progress.parentElement.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
-    const showCourseTip = state.mode === "playing" && (state.level === 0 || state.level === 2);
+    const showCourseTip = state.mode === "playing" && (state.level === 0 || state.level === 2 || state.level === 3);
     ui.tutorialTip.hidden = !showCourseTip;
     if (showCourseTip) {
-      const instruction = state.level === 0 ? starterInstruction() : speedRushInstruction();
-      const badge = state.level === 0 ? "COACH TIP" : "RUSH CHALLENGE";
+      const instruction = state.level === 0
+        ? starterInstruction()
+        : state.level === 2 ? speedRushInstruction() : hazardInstruction();
+      const badge = state.level === 0
+        ? "COACH TIP"
+        : state.level === 2 ? "RUSH CHALLENGE" : "HAZARD ALERT";
       if (ui.tutorialBadge.textContent !== badge) {
         ui.tutorialBadge.textContent = badge;
       }
@@ -449,11 +498,17 @@
     const currentApproach = obstacle.distance - state.distance;
     const depthReach = spec.depth / 2 + PLAYER_COLLISION_HALF_DEPTH;
     const depthOverlap = previousApproach >= -depthReach && currentApproach <= depthReach;
-    const playerMinX = Math.min(previousPlayerX, state.playerX) - PLAYER_COLLISION_HALF_WIDTH;
-    const playerMaxX = Math.max(previousPlayerX, state.playerX) + PLAYER_COLLISION_HALF_WIDTH;
-    const obstacleHalfWidth = spec.width * projection.scale / 2;
-    const horizontalOverlap = playerMaxX >= projection.x - obstacleHalfWidth &&
-      playerMinX <= projection.x + obstacleHalfWidth;
+    const angle = obstacle.angle || 0;
+    const previousAngle = obstacle.previousAngle || 0;
+    const rotatedWidth = candidateAngle =>
+      Math.abs(Math.cos(candidateAngle)) * spec.width + Math.abs(Math.sin(candidateAngle)) * spec.height;
+    const obstacleHalfWidth = Math.max(rotatedWidth(angle), rotatedWidth(previousAngle)) * projection.scale / 2;
+    const previousObstacleX = typeof obstacle.previousX === "number" ? obstacle.previousX : projection.x;
+    const relativeStartX = previousPlayerX - previousObstacleX;
+    const relativeEndX = state.playerX - projection.x;
+    const combinedHalfWidth = PLAYER_COLLISION_HALF_WIDTH + obstacleHalfWidth;
+    const horizontalOverlap = Math.min(relativeStartX, relativeEndX) <= combinedHalfWidth &&
+      Math.max(relativeStartX, relativeEndX) >= -combinedHalfWidth;
     const jumpHeight = Math.max(previousJumpHeight, getPlayerJumpHeight());
     const clearsObstacle = spec.jumpable && jumpHeight >= spec.height * projection.scale + 8;
     return {
@@ -601,7 +656,9 @@
       ? starterObstacles
       : state.level === 1
         ? obstacleRunObstacles
-        : state.level === 2 ? speedRushObstacles : null;
+        : state.level === 2
+          ? speedRushObstacles
+          : state.level === 3 ? hazardZoneObstacles : null;
     if (fixedCourse) {
       while (
         state.courseObstacleIndex < fixedCourse.length &&
@@ -609,7 +666,7 @@
       ) {
         const courseObstacle = fixedCourse[state.courseObstacleIndex];
         const spec = obstacleSpecs[courseObstacle.kind];
-        state.obstacles.push({
+        const spawnedObstacle = {
           ...courseObstacle,
           width: spec.width,
           depth: spec.depth,
@@ -618,7 +675,16 @@
           severity: spec.severity,
           jumpable: spec.jumpable,
           hit: false
-        });
+        };
+        if (spawnedObstacle.motion) {
+          spawnedObstacle.xBase = spawnedObstacle.x;
+          spawnedObstacle.previousX = spawnedObstacle.x;
+          spawnedObstacle.previousAngle = 0;
+          spawnedObstacle.cycleTime = 0;
+          spawnedObstacle.warning = true;
+          spawnedObstacle.angle = 0;
+        }
+        state.obstacles.push(spawnedObstacle);
         state.courseObstacleIndex += 1;
       }
       return;
@@ -653,6 +719,40 @@
         state.pickups.push({ distance: state.nextSpawn + randomBetween(190, 310), x: randomBetween(190, 770), collected: false });
       }
       state.nextSpawn += randomBetween(level.gap[0], level.gap[1]);
+    }
+  }
+
+  function updateDynamicHazards(dt) {
+    for (const hazard of state.obstacles) {
+      if (!hazard.motion) continue;
+
+      hazard.previousX = hazard.x;
+      hazard.previousAngle = hazard.angle || 0;
+      hazard.cycleTime = (hazard.cycleTime + dt) % hazard.period;
+      hazard.warning = hazard.cycleTime < hazard.warningDuration;
+      hazard.angle = 0;
+      const progress = hazard.warning
+        ? 0
+        : (hazard.cycleTime - hazard.warningDuration) / (hazard.period - hazard.warningDuration);
+
+      if (hazard.motion === "sweep") {
+        hazard.x = hazard.xBase + Math.sin(progress * Math.PI * 2) * hazard.amplitude;
+      } else if (hazard.motion === "swing") {
+        hazard.angle = Math.sin(progress * Math.PI * 2) * 0.8;
+        hazard.x = hazard.xBase + Math.sin(hazard.angle) * hazard.amplitude;
+      } else if (hazard.motion === "slide") {
+        const travel = progress < 0.5 ? progress * 2 : (1 - progress) * 2;
+        hazard.x = hazard.xBase + (hazard.direction || 1) * Math.sin(travel * Math.PI / 2) * hazard.amplitude;
+      } else if (hazard.motion === "patrol") {
+        const triangle = 1 - 4 * Math.abs(progress - 0.5);
+        hazard.x = hazard.xBase + triangle * hazard.amplitude;
+      }
+
+      if (hazard.warning) {
+        hazard.x = hazard.motion === "patrol"
+          ? hazard.xBase - hazard.amplitude
+          : hazard.xBase;
+      }
     }
   }
 
@@ -828,6 +928,7 @@
     updateBalance(dt, level);
 
     spawnObjects();
+    updateDynamicHazards(dt);
     for (const obstacle of state.obstacles) {
       if (obstacle.hit) continue;
       const contact = checkObstacleContact(obstacle, previousDistance, previousPlayerX, previousJumpHeight);
@@ -1103,7 +1204,9 @@
 
   function drawTrackMarkings() {
     const offset = (state.distance * 0.92) % 132;
-    const trim = state.level === 4 ? "#ff6587" : state.level === 2 ? "#65e8dc" : "#d7fb5b";
+    const trim = state.level === 4
+      ? "#ff6587"
+      : state.level === 3 ? "#ffb454" : state.level === 2 ? "#65e8dc" : "#d7fb5b";
     ctx.fillStyle = trim;
     ctx.fillRect(0, ROAD_TOP + 3, WIDTH, 3);
     ctx.globalAlpha = 0.85;
@@ -1139,7 +1242,9 @@
     const top = ROAD_TOP + 6;
     const trackHeight = ROAD_BOTTOM - top;
     const bounds = getTrackBounds();
-    const boundaryColor = state.level === 4 ? "#ff6587" : state.level === 2 ? "#65e8dc" : "#d7fb5b";
+    const boundaryColor = state.level === 4
+      ? "#ff6587"
+      : state.level === 3 ? "#ffb454" : state.level === 2 ? "#65e8dc" : "#d7fb5b";
     ctx.fillStyle = "rgba(13, 20, 30, .42)";
     ctx.fillRect(0, top, bounds.min, trackHeight);
     ctx.fillRect(bounds.max, top, WIDTH - bounds.max, trackHeight);
@@ -1161,9 +1266,30 @@
     const projection = projectObstacle(obstacle);
     const { x, y, scale } = projection;
     if (x < -100 || x > WIDTH + 100) return;
+    if (obstacle.motion && obstacle.warning) {
+      const pulse = 0.72 + Math.sin(state.elapsed * 16) * 0.22;
+      const warningY = y - (obstacle.height + 24) * scale;
+      const radius = 11 * scale;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = "#ffd45c";
+      ctx.beginPath();
+      ctx.moveTo(x, warningY - radius);
+      ctx.lineTo(x + radius, warningY + radius * 0.7);
+      ctx.lineTo(x - radius, warningY + radius * 0.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#28303c";
+      ctx.font = `700 ${Math.max(9, 12 * scale)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("!", x, warningY + radius * 0.15);
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
+    if (obstacle.angle) ctx.rotate(obstacle.angle);
 
     ctx.fillStyle = "rgba(12, 20, 29, .3)";
     ctx.beginPath();
@@ -1556,14 +1682,18 @@
         ? "SKATE STARTER CLEARED!"
         : state.level === 1
           ? "OBSTACLE RUN CLEARED!"
-          : state.level === 2 ? "SPEED RUSH CLEARED!" : "SPOT CLEARED!";
+          : state.level === 2
+            ? "SPEED RUSH CLEARED!"
+            : state.level === 3 ? "HAZARD ZONE CLEARED!" : "SPOT CLEARED!";
       subtitle = state.level === 0
         ? "Great ride! You learned steering, balance and jumping."
         : state.level === 1
           ? "Great timing! You cleared every obstacle combination."
           : state.level === 2
             ? "Rush zones cleared! You held your line at speed."
-          : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
+            : state.level === 3
+              ? "You read the warnings, cleared the hazards and held your balance."
+              : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
     } else if (state.mode === "victory") {
       title = "FIVE FOR FIVE!";
       subtitle = `You owned every spot. Final score: ${Math.floor(state.score).toLocaleString()}.`;
