@@ -1532,7 +1532,10 @@
       state.levelStartScore = state.score;
       state.mode = "playing";
       resetLevel(previousLevelSpeed);
-    } else if (state.mode === "ready" || state.mode === "paused" || state.mode === "gameover" || state.mode === "victory") {
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      state.speed = 0;
+    } else if (state.mode === "ready" || state.mode === "gameover" || state.mode === "victory") {
       beginRun();
     }
     updateButton();
