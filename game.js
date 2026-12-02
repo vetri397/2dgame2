@@ -36,6 +36,8 @@
   const ROAD_TOP = 305;
   const ROAD_BOTTOM = 510;
   const WORLD_SPEED_TO_KMH = 0.36;
+  const TRACK_MIN_X = 100;
+  const TRACK_MAX_X = WIDTH - 100;
   const levels = [
     { name: "Boardwalk", speed: 245, target: 5400, time: 48, gap: [590, 790], balance: 1 },
     { name: "Downtown", speed: 280, target: 6100, time: 45, gap: [520, 700], balance: 1.15 },
@@ -55,9 +57,12 @@
     lives: 3,
     balance: 100,
     playerX: 245,
+    playerVelocityX: 0,
     jumpTime: 0,
     lean: 0,
     steerInput: 0,
+    bodyLean: 0,
+    crouching: false,
     playerAnimation: "skating",
     playerAnimationTimer: 0,
     fallDirection: 1,
@@ -86,9 +91,12 @@
     state.timeLeft = level.time;
     state.balance = 100;
     state.playerX = 245;
+    state.playerVelocityX = 0;
     state.jumpTime = 0;
     state.lean = 0;
     state.steerInput = 0;
+    state.bodyLean = 0;
+    state.crouching = false;
     state.playerAnimation = "skating";
     state.playerAnimationTimer = 0;
     state.fallDirection = 1;
@@ -201,12 +209,12 @@
       ui.modalKicker.textContent = "QUICK RIDER'S GUIDE";
       ui.modalTitle.textContent = "How to play";
       ui.modalBody.innerHTML = `
-        <p class="modal-copy">Ride the full route before the clock runs out. Avoid blockers, collect glow tokens, and keep your balance through every ollie.</p>
+        <p class="modal-copy">Ride the full route before the clock runs out. Avoid blockers, collect glow tokens, and use left/right to correct your balance mid-air.</p>
         <div class="howto-list">
-          <div class="howto-row"><span class="howto-keys">A / D · ← / →</span><span>Steer across the track</span></div>
-          <div class="howto-row"><span class="howto-keys">SPACE · W · ↑</span><span>Ollie over barriers</span></div>
-          <div class="howto-row"><span class="howto-keys">Z / X</span><span>Counter your board's lean mid-air</span></div>
-          <div class="howto-row"><span class="howto-keys">S · ↓</span><span>Brake to take it slow</span></div>
+          <div class="howto-row"><span class="howto-keys">← / A</span><span>Lean and steer left</span></div>
+          <div class="howto-row"><span class="howto-keys">→ / D</span><span>Lean and steer right</span></div>
+          <div class="howto-row"><span class="howto-keys">SPACE</span><span>Jump / ollie over hazards</span></div>
+          <div class="howto-row"><span class="howto-keys">↓ / S</span><span>Crouch and tuck low</span></div>
           <div class="howto-row"><span class="howto-keys">ESC</span><span>Pause or resume the session</span></div>
         </div>
         <button class="modal-primary" type="button" data-close-menu-dialog><span>GOT IT — LET'S RIDE</span><span>→</span></button>`;
@@ -350,25 +358,37 @@
     updatePlayerAnimation(dt);
     if (state.mode !== "playing") {
       state.speed = 0;
+      state.playerVelocityX = 0;
+      state.steerInput = 0;
+      state.crouching = false;
       return;
     }
     const level = currentLevel();
     state.timeLeft -= dt;
     state.invulnerable = Math.max(0, state.invulnerable - dt);
-    const braking = keys.has("ArrowDown") || keys.has("s");
-    const speed = level.speed * (braking ? 0.72 : 1);
+    state.crouching = keys.has("arrowdown") || keys.has("s");
+    const crouchingOnGround = state.crouching && state.jumpTime <= 0;
+    const speed = level.speed * (crouchingOnGround ? 0.82 : 1);
     state.speed = speed;
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     state.score += speed * dt * 0.055;
 
-    const steer = (keys.has("ArrowRight") || keys.has("d") ? 1 : 0) - (keys.has("ArrowLeft") || keys.has("a") ? 1 : 0);
+    const steer = (keys.has("arrowright") || keys.has("d") ? 1 : 0) - (keys.has("arrowleft") || keys.has("a") ? 1 : 0);
     state.steerInput = steer;
-    state.playerX = Math.max(110, Math.min(815, state.playerX + steer * 360 * dt));
+    const targetVelocity = steer * 410;
+    const steeringResponse = steer === 0 ? 7 : 12;
+    state.playerVelocityX += (targetVelocity - state.playerVelocityX) * Math.min(1, dt * steeringResponse);
+    state.playerX += state.playerVelocityX * dt;
+    if (state.playerX < TRACK_MIN_X || state.playerX > TRACK_MAX_X) {
+      state.playerX = Math.max(TRACK_MIN_X, Math.min(TRACK_MAX_X, state.playerX));
+      state.playerVelocityX = 0;
+    }
 
-    const balanceInput = (keys.has("x") ? 1 : 0) - (keys.has("z") ? 1 : 0);
-    const targetLean = balanceInput * 0.9;
+    const targetLean = state.jumpTime > 0 ? steer * 0.9 : 0;
     state.lean += (targetLean - state.lean) * Math.min(1, dt * 8);
+    const targetBodyLean = steer * 0.2 + (state.jumpTime > 0 ? state.lean * 0.1 : 0) + (crouchingOnGround ? 0.08 : 0);
+    state.bodyLean += (targetBodyLean - state.bodyLean) * Math.min(1, dt * 10);
     if (state.jumpTime > 0) {
       const wobble = Math.sin(state.elapsed * 7.5 + state.distance * 0.015) * 0.68;
       state.balance -= (4 + Math.abs(state.lean - wobble) * 12) * level.balance * dt;
@@ -737,6 +757,8 @@
     const jumping = state.playerAnimation === "jumping";
     const landing = state.playerAnimation === "landing";
     const falling = state.playerAnimation === "falling";
+    const crouching = state.crouching && !jumping && !landing && !falling;
+    const crouch = crouching ? 1 : 0;
     const jumpProgress = jumping ? 1 - state.jumpTime / 0.68 : 0;
     const landingProgress = landing ? 1 - state.playerAnimationTimer / 0.28 : 0;
     const fallProgress = falling ? 1 - state.playerAnimationTimer / 0.72 : 0;
@@ -748,13 +770,13 @@
     if (flicker) return;
 
     const cycle = state.elapsed * (menuIdle ? 5 : 10);
-    const stride = state.playerAnimation === "skating" ? Math.sin(cycle) * 7 : 0;
+    const stride = state.playerAnimation === "skating" ? Math.sin(cycle) * (crouching ? 2 : 7) : 0;
     const tuck = jumping ? Math.sin(jumpProgress * Math.PI) : 0;
     const squash = landing ? Math.sin(landingProgress * Math.PI) * 0.18 : 0;
     const balanceSway = jumping ? Math.sin(state.elapsed * 9) * 0.045 : Math.sin(state.elapsed * 2.8) * 0.025;
     const bodyLean = falling
       ? state.fallDirection * fallProgress * 1.12
-      : state.steerInput * 0.12 + (jumping ? state.lean * 0.12 : 0) + balanceSway;
+      : state.bodyLean + (jumping ? state.lean * 0.05 : 0) + balanceSway;
 
     ctx.save();
     ctx.translate(x, groundY);
@@ -768,22 +790,23 @@
     ctx.save();
     ctx.translate(0, -jumpHeight + fallDrop);
     ctx.rotate(bodyLean);
-    ctx.scale(1 + squash * 0.35, 1 - squash);
+    ctx.translate(0, crouch * 4);
+    ctx.scale(1 + squash * 0.35, 1 - squash - crouch * 0.1);
 
     const leftKnee = falling
       ? [-17 - fallProgress * 5, -12]
-      : [-10 - stride * 0.25, -10 - tuck * 7 + squash * 8];
+      : [-10 - stride * 0.25, -10 - tuck * 7 + squash * 8 + crouch * 6];
     const leftFoot = falling
       ? [-25 - fallProgress * 7, 1]
-      : [-13 + stride, 1 - tuck * 11 + squash * 11];
+      : [-13 + stride, 1 - tuck * 11 + squash * 11 + crouch * 2];
     const rightKnee = falling
       ? [15 + fallProgress * 5, -9]
-      : [9 + stride * 0.25, -11 - tuck * 6 + squash * 8];
+      : [9 + stride * 0.25, -11 - tuck * 6 + squash * 8 + crouch * 6];
     const rightFoot = falling
       ? [25 + fallProgress * 7, 2]
-      : [13 - stride, 2 - tuck * 10 + squash * 11];
-    drawLimb([[-6, -23], leftKnee, leftFoot], "#273443", 8);
-    drawLimb([[6, -23], rightKnee, rightFoot], "#273443", 8);
+      : [13 - stride, 2 - tuck * 10 + squash * 11 + crouch * 2];
+    drawLimb([[-6, -23 + crouch * 3], leftKnee, leftFoot], "#273443", 8);
+    drawLimb([[6, -23 + crouch * 3], rightKnee, rightFoot], "#273443", 8);
     ctx.fillStyle = "#ff8965";
     ctx.beginPath();
     ctx.arc(leftKnee[0], leftKnee[1], 3, 0, Math.PI * 2);
@@ -800,10 +823,10 @@
 
     ctx.fillStyle = "#e97f61";
     ctx.beginPath();
-    ctx.moveTo(-9, -53);
-    ctx.quadraticCurveTo(0, -57, 9, -52);
-    ctx.lineTo(12, -25);
-    ctx.quadraticCurveTo(0, -19, -12, -25);
+    ctx.moveTo(-9, -53 + crouch * 5);
+    ctx.quadraticCurveTo(0, -57 + crouch * 5, 9, -52 + crouch * 5);
+    ctx.lineTo(12, -25 + crouch * 3);
+    ctx.quadraticCurveTo(0, -19 + crouch * 3, -12, -25 + crouch * 3);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = "#f2c875";
@@ -825,8 +848,8 @@
       rightArm = [[7, -48], [17, -59 - tuck * 2], [25, -65]];
     } else {
       const armSwing = Math.sin(cycle + Math.PI / 2) * 5;
-      leftArm = [[-7, -48], [-18, -42 - armSwing], [-27, -47 + armSwing]];
-      rightArm = [[7, -48], [18, -43 + armSwing], [27, -48 - armSwing]];
+      leftArm = [[-7, -48 + crouch * 4], [-18, -42 - armSwing + crouch * 4], [-27, -47 + armSwing + crouch * 4]];
+      rightArm = [[7, -48 + crouch * 4], [18, -43 + armSwing + crouch * 4], [27, -48 - armSwing + crouch * 4]];
     }
     drawLimb(leftArm, "#e97f61", 6);
     drawLimb(rightArm, "#e97f61", 6);
@@ -839,19 +862,19 @@
 
     ctx.fillStyle = "#f3d9bd";
     ctx.beginPath();
-    ctx.arc(0, -65, 9.5, 0, Math.PI * 2);
+    ctx.arc(0, -65 + crouch * 7, 9.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#232d3a";
     ctx.beginPath();
-    ctx.arc(0, -68, 10.5, Math.PI, Math.PI * 2);
-    ctx.lineTo(11, -64);
-    ctx.quadraticCurveTo(0, -60, -11, -64);
+    ctx.arc(0, -68 + crouch * 7, 10.5, Math.PI, Math.PI * 2);
+    ctx.lineTo(11, -64 + crouch * 7);
+    ctx.quadraticCurveTo(0, -60 + crouch * 7, -11, -64 + crouch * 7);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = "#d7fb5b";
-    ctx.fillRect(-6, -75, 12, 2);
+    ctx.fillRect(-6, -75 + crouch * 7, 12, 2);
     ctx.fillStyle = "#344050";
-    ctx.fillRect(4, -65, 2, 2);
+    ctx.fillRect(4, -65 + crouch * 7, 2, 2);
     ctx.restore();
     ctx.restore();
   }
@@ -935,7 +958,7 @@
 
   function onKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (["arrowleft", "arrowright", "arrowdown", " "].includes(key)) event.preventDefault();
+    if (["arrowleft", "arrowright", "arrowdown", "arrowup", " "].includes(key)) event.preventDefault();
     keys.add(key);
     if (event.repeat) return;
     if (key === "enter") {
