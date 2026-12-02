@@ -54,9 +54,13 @@
     timeLeft: levels[0].time,
     lives: 3,
     balance: 100,
-    playerX: 285,
+    playerX: 245,
     jumpTime: 0,
     lean: 0,
+    steerInput: 0,
+    playerAnimation: "skating",
+    playerAnimationTimer: 0,
+    fallDirection: 1,
     obstacles: [],
     pickups: [],
     nextSpawn: 440,
@@ -81,9 +85,13 @@
     state.speed = 0;
     state.timeLeft = level.time;
     state.balance = 100;
-    state.playerX = 285;
+    state.playerX = 245;
     state.jumpTime = 0;
     state.lean = 0;
+    state.steerInput = 0;
+    state.playerAnimation = "skating";
+    state.playerAnimationTimer = 0;
+    state.fallDirection = 1;
     state.obstacles = [];
     state.pickups = [];
     state.nextSpawn = 440;
@@ -278,9 +286,30 @@
     }
   }
 
+  function setPlayerAnimation(animation, duration = 0) {
+    state.playerAnimation = animation;
+    state.playerAnimationTimer = duration;
+  }
+
+  function updatePlayerAnimation(dt) {
+    if (state.mode === "paused") return;
+    if (state.mode === "playing" && state.playerAnimation === "jumping") {
+      state.jumpTime = Math.max(0, state.jumpTime - dt);
+      if (state.jumpTime === 0) setPlayerAnimation("landing", 0.28);
+      return;
+    }
+    if (state.playerAnimation === "landing" || state.playerAnimation === "falling") {
+      state.playerAnimationTimer = Math.max(0, state.playerAnimationTimer - dt);
+      if (state.playerAnimationTimer === 0) setPlayerAnimation("skating");
+    }
+  }
+
   function triggerWipeout() {
     if (state.invulnerable > 0) return;
     playTone(125, 0.22, "sawtooth");
+    state.fallDirection = state.steerInput || Math.sign(state.lean) || 1;
+    state.jumpTime = 0;
+    setPlayerAnimation("falling", 0.72);
     state.lives -= 1;
     state.balance = 55;
     state.invulnerable = 1.6;
@@ -298,6 +327,10 @@
     state.completedLevels.add(state.level);
     state.mode = state.level === levels.length - 1 ? "victory" : "levelComplete";
     state.speed = 0;
+    if (state.jumpTime > 0) {
+      state.jumpTime = 0;
+      setPlayerAnimation("landing", 0.28);
+    }
     updateInterface();
   }
 
@@ -313,7 +346,8 @@
   }
 
   function update(dt) {
-    state.elapsed += dt;
+    if (state.mode !== "paused") state.elapsed += dt;
+    updatePlayerAnimation(dt);
     if (state.mode !== "playing") {
       state.speed = 0;
       return;
@@ -329,8 +363,8 @@
     state.score += speed * dt * 0.055;
 
     const steer = (keys.has("ArrowRight") || keys.has("d") ? 1 : 0) - (keys.has("ArrowLeft") || keys.has("a") ? 1 : 0);
-    state.playerX = Math.max(145, Math.min(815, state.playerX + steer * 360 * dt));
-    if (state.jumpTime > 0) state.jumpTime = Math.max(0, state.jumpTime - dt);
+    state.steerInput = steer;
+    state.playerX = Math.max(110, Math.min(815, state.playerX + steer * 360 * dt));
 
     const balanceInput = (keys.has("x") ? 1 : 0) - (keys.has("z") ? 1 : 0);
     const targetLean = balanceInput * 0.9;
@@ -371,6 +405,8 @@
     if (state.timeLeft <= 0) {
       state.mode = "gameover";
       state.speed = 0;
+      state.jumpTime = 0;
+      setPlayerAnimation("falling", 0.62);
     }
     if (state.mode === "playing" && state.distance >= level.target) completeLevel();
     updateInterface();
@@ -642,62 +678,181 @@
     ctx.restore();
   }
 
+  function drawLimb(points, color, width) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i += 1) {
+      ctx.lineTo(points[i][0], points[i][1]);
+    }
+    ctx.stroke();
+  }
+
+  function drawSkateboard(jumpHeight, boardAngle, cycle) {
+    ctx.save();
+    ctx.translate(0, -jumpHeight);
+    ctx.rotate(boardAngle);
+    ctx.fillStyle = "#252b35";
+    ctx.fillRect(-22, 8, 5, 9);
+    ctx.fillRect(17, 8, 5, 9);
+    ctx.strokeStyle = "#252b35";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-19, 11);
+    ctx.lineTo(-19, 17);
+    ctx.moveTo(19, 11);
+    ctx.lineTo(19, 17);
+    ctx.stroke();
+    ctx.fillStyle = "#d7fb5b";
+    ctx.beginPath();
+    ctx.moveTo(-31, 5);
+    ctx.quadraticCurveTo(-36, 5, -34, 9);
+    ctx.lineTo(-29, 12);
+    ctx.lineTo(29, 12);
+    ctx.quadraticCurveTo(36, 12, 34, 8);
+    ctx.lineTo(31, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#f18564";
+    ctx.fillRect(-9, 7, 18, 2);
+    for (const wheelX of [-19, 19]) {
+      ctx.fillStyle = "#171e28";
+      ctx.beginPath();
+      ctx.arc(wheelX, 18, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#9ca7a7";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(wheelX, 18, 2.2, cycle * 4, cycle * 4 + Math.PI * 1.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawSkater() {
     const menuIdle = state.mode === "ready" && !ui.mainMenu.hidden;
-    const jumping = state.jumpTime > 0;
+    const jumping = state.playerAnimation === "jumping";
+    const landing = state.playerAnimation === "landing";
+    const falling = state.playerAnimation === "falling";
     const jumpProgress = jumping ? 1 - state.jumpTime / 0.68 : 0;
-    const idleBounce = menuIdle ? (Math.sin(state.elapsed * 2.8) + 1) * 6 : 0;
-    const jumpHeight = jumping ? Math.sin(jumpProgress * Math.PI) * 75 : idleBounce;
-    const x = menuIdle ? 660 + Math.sin(state.elapsed * 0.7) * 12 : state.playerX;
-    const y = ROAD_BOTTOM - 21 - jumpHeight;
-    const flicker = state.invulnerable > 0 && Math.floor(state.elapsed * 14) % 2 === 0;
+    const landingProgress = landing ? 1 - state.playerAnimationTimer / 0.28 : 0;
+    const fallProgress = falling ? 1 - state.playerAnimationTimer / 0.72 : 0;
+    const jumpHeight = jumping ? Math.sin(jumpProgress * Math.PI) * 76 : menuIdle ? (Math.sin(state.elapsed * 2.8) + 1) * 4 : 0;
+    const fallDrop = falling ? Math.sin(fallProgress * Math.PI / 2) * 18 : 0;
+    const x = menuIdle ? 245 + Math.sin(state.elapsed * 0.7) * 8 : state.playerX;
+    const groundY = ROAD_BOTTOM - 21;
+    const flicker = state.invulnerable > 0 && !falling && Math.floor(state.elapsed * 14) % 2 === 0;
     if (flicker) return;
 
+    const cycle = state.elapsed * (menuIdle ? 5 : 10);
+    const stride = state.playerAnimation === "skating" ? Math.sin(cycle) * 7 : 0;
+    const tuck = jumping ? Math.sin(jumpProgress * Math.PI) : 0;
+    const squash = landing ? Math.sin(landingProgress * Math.PI) * 0.18 : 0;
+    const balanceSway = jumping ? Math.sin(state.elapsed * 9) * 0.045 : Math.sin(state.elapsed * 2.8) * 0.025;
+    const bodyLean = falling
+      ? state.fallDirection * fallProgress * 1.12
+      : state.steerInput * 0.12 + (jumping ? state.lean * 0.12 : 0) + balanceSway;
+
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(state.lean * 0.2 + (menuIdle ? Math.sin(state.elapsed * 2.1) * 0.035 : 0));
-    ctx.fillStyle = "#10152155";
+    ctx.translate(x, groundY);
+    ctx.scale(1.13, 1.13);
+    ctx.fillStyle = `rgba(11, 16, 23, ${Math.max(0.13, 0.34 - jumpHeight / 340)})`;
     ctx.beginPath();
-    ctx.ellipse(0, 19 + jumpHeight * 0.25, 33 + jumpHeight * 0.16, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 20 + jumpHeight * 0.38, 31 - jumpHeight * 0.09, 6, 0, 0, Math.PI * 2);
     ctx.fill();
+    drawSkateboard(jumpHeight, bodyLean * 0.2 + (jumping ? Math.sin(jumpProgress * Math.PI) * 0.13 : 0), cycle);
 
+    ctx.save();
+    ctx.translate(0, -jumpHeight + fallDrop);
+    ctx.rotate(bodyLean);
+    ctx.scale(1 + squash * 0.35, 1 - squash);
+
+    const leftKnee = falling
+      ? [-17 - fallProgress * 5, -12]
+      : [-10 - stride * 0.25, -10 - tuck * 7 + squash * 8];
+    const leftFoot = falling
+      ? [-25 - fallProgress * 7, 1]
+      : [-13 + stride, 1 - tuck * 11 + squash * 11];
+    const rightKnee = falling
+      ? [15 + fallProgress * 5, -9]
+      : [9 + stride * 0.25, -11 - tuck * 6 + squash * 8];
+    const rightFoot = falling
+      ? [25 + fallProgress * 7, 2]
+      : [13 - stride, 2 - tuck * 10 + squash * 11];
+    drawLimb([[-6, -23], leftKnee, leftFoot], "#273443", 8);
+    drawLimb([[6, -23], rightKnee, rightFoot], "#273443", 8);
+    ctx.fillStyle = "#ff8965";
+    ctx.beginPath();
+    ctx.arc(leftKnee[0], leftKnee[1], 3, 0, Math.PI * 2);
+    ctx.arc(rightKnee[0], rightKnee[1], 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f3d9bd";
+    ctx.beginPath();
+    ctx.ellipse(leftFoot[0] - 2, leftFoot[1] + 1, 7, 3.5, -0.12, 0, Math.PI * 2);
+    ctx.ellipse(rightFoot[0] + 2, rightFoot[1] + 1, 7, 3.5, 0.12, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = "#d7fb5b";
-    ctx.fillRect(-27, 11, 54, 6);
-    ctx.fillStyle = "#1a202a";
+    ctx.fillRect(leftFoot[0] - 6, leftFoot[1] - 3, 5, 2);
+    ctx.fillRect(rightFoot[0] + 1, rightFoot[1] - 3, 5, 2);
+
+    ctx.fillStyle = "#e97f61";
     ctx.beginPath();
-    ctx.arc(-17, 19, 4, 0, Math.PI * 2);
-    ctx.arc(17, 19, 4, 0, Math.PI * 2);
+    ctx.moveTo(-9, -53);
+    ctx.quadraticCurveTo(0, -57, 9, -52);
+    ctx.lineTo(12, -25);
+    ctx.quadraticCurveTo(0, -19, -12, -25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#f2c875";
+    ctx.beginPath();
+    ctx.moveTo(-5, -51);
+    ctx.lineTo(5, -52);
+    ctx.lineTo(7, -28);
+    ctx.lineTo(-5, -28);
+    ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = "#202430";
-    ctx.lineWidth = 8;
-    ctx.lineCap = "round";
+    let leftArm;
+    let rightArm;
+    if (falling) {
+      leftArm = [[-7, -47], [-19 - fallProgress * 8, -39], [-34 - fallProgress * 8, -37]];
+      rightArm = [[7, -47], [19 + fallProgress * 8, -36], [34 + fallProgress * 8, -38]];
+    } else if (jumping) {
+      leftArm = [[-7, -48], [-18, -57 - tuck * 3], [-26, -64]];
+      rightArm = [[7, -48], [17, -59 - tuck * 2], [25, -65]];
+    } else {
+      const armSwing = Math.sin(cycle + Math.PI / 2) * 5;
+      leftArm = [[-7, -48], [-18, -42 - armSwing], [-27, -47 + armSwing]];
+      rightArm = [[7, -48], [18, -43 + armSwing], [27, -48 - armSwing]];
+    }
+    drawLimb(leftArm, "#e97f61", 6);
+    drawLimb(rightArm, "#e97f61", 6);
+    for (const hand of [leftArm[2], rightArm[2]]) {
+      ctx.fillStyle = "#f3d9bd";
+      ctx.beginPath();
+      ctx.arc(hand[0], hand[1], 3.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#f3d9bd";
     ctx.beginPath();
-    ctx.moveTo(-5, 0);
-    ctx.lineTo(-14, 10);
-    ctx.moveTo(5, 0);
-    ctx.lineTo(13, 10);
-    ctx.stroke();
-    ctx.strokeStyle = "#f1d8be";
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(-7, -22);
-    ctx.lineTo(-15, -12);
-    ctx.lineTo(-22, -15);
-    ctx.moveTo(7, -22);
-    ctx.lineTo(14, -14);
-    ctx.lineTo(22, -17);
-    ctx.stroke();
-    ctx.fillStyle = "#e88c67";
-    ctx.fillRect(-11, -42, 22, 27);
-    ctx.fillStyle = "#f0d7bc";
-    ctx.beginPath();
-    ctx.arc(0, -51, 10, 0, Math.PI * 2);
+    ctx.arc(0, -65, 9.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#272a35";
+    ctx.fillStyle = "#232d3a";
     ctx.beginPath();
-    ctx.arc(1, -54, 11, Math.PI, Math.PI * 2);
+    ctx.arc(0, -68, 10.5, Math.PI, Math.PI * 2);
+    ctx.lineTo(11, -64);
+    ctx.quadraticCurveTo(0, -60, -11, -64);
+    ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = "#d7fb5b";
+    ctx.fillRect(-6, -75, 12, 2);
+    ctx.fillStyle = "#344050";
+    ctx.fillRect(4, -65, 2, 2);
+    ctx.restore();
     ctx.restore();
   }
 
@@ -753,8 +908,9 @@
   }
 
   function jump() {
-    if (state.mode === "playing" && state.jumpTime <= 0) {
+    if (state.mode === "playing" && state.jumpTime <= 0 && state.playerAnimation !== "falling") {
       state.jumpTime = 0.68;
+      setPlayerAnimation("jumping", 0.68);
       playTone(360, 0.07, "sine");
     }
   }
