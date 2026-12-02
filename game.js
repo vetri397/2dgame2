@@ -106,10 +106,10 @@
     return levels[state.level];
   }
 
-  function resetLevel() {
+  function resetLevel(startingSpeed = 0) {
     const level = currentLevel();
     state.distance = 0;
-    state.speed = 0;
+    state.speed = startingSpeed;
     state.timeLeft = level.time;
     state.balance = 100;
     state.playerX = 245;
@@ -154,7 +154,7 @@
       state.speed = 0;
     } else if (state.mode === "paused") {
       state.mode = "playing";
-      state.speed = currentLevel().speed;
+      state.speed = 0;
     } else {
       return;
     }
@@ -498,8 +498,9 @@
 
   function advanceLevel() {
     if (state.mode === "levelComplete") {
+      const previousLevelSpeed = currentLevel().speed;
       state.level += 1;
-      resetLevel();
+      resetLevel(previousLevelSpeed);
       state.mode = "playing";
     } else if (state.mode === "ready" || state.mode === "paused" || state.mode === "gameover" || state.mode === "victory") {
       beginRun();
@@ -527,8 +528,16 @@
     const recovering = state.playerAnimation === "falling";
     state.crouching = !recovering && (keys.has("arrowdown") || keys.has("s"));
     const crouchingOnGround = state.crouching && state.jumpTime <= 0;
-    const speed = level.speed * (crouchingOnGround ? 0.82 : 1);
-    state.speed = speed;
+    const levelProgress = Math.max(0, Math.min(1, state.distance / level.target));
+    const easedProgress = levelProgress * levelProgress * (3 - 2 * levelProgress);
+    const startingSpeed = state.level === 0
+      ? level.speed * 0.72
+      : Math.max(level.speed * 0.72, levels[state.level - 1].speed);
+    const targetSpeed = (startingSpeed + (level.speed - startingSpeed) * easedProgress) *
+      (crouchingOnGround ? 0.82 : 1);
+    const response = targetSpeed > state.speed ? 2.8 : 6;
+    state.speed += (targetSpeed - state.speed) * (1 - Math.exp(-response * dt));
+    const speed = state.speed;
     state.distance += speed * dt;
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     state.score += speed * dt * 0.055;
@@ -644,6 +653,7 @@
     ctx.fillRect(0, ROAD_TOP + 6, WIDTH, HEIGHT - ROAD_TOP);
 
     drawTrackMarkings();
+    drawTrackBoundaries();
     ctx.fillStyle = "#65717b";
     ctx.fillRect(0, ROAD_BOTTOM, WIDTH, 3);
     ctx.fillStyle = "#252e3a";
@@ -818,6 +828,27 @@
       ctx.fillRect(x + 66, ROAD_TOP + 111, 2, 2);
     }
     ctx.restore();
+  }
+
+  function drawTrackBoundaries() {
+    const top = ROAD_TOP + 6;
+    const trackHeight = ROAD_BOTTOM - top;
+    const boundaryColor = state.level === 4 ? "#ff6587" : "#d7fb5b";
+    ctx.fillStyle = "rgba(13, 20, 30, .42)";
+    ctx.fillRect(0, top, TRACK_MIN_X, trackHeight);
+    ctx.fillRect(TRACK_MAX_X, top, WIDTH - TRACK_MAX_X, trackHeight);
+
+    ctx.fillStyle = boundaryColor;
+    ctx.globalAlpha = 0.82;
+    ctx.fillRect(TRACK_MIN_X, top, 3, trackHeight);
+    ctx.fillRect(TRACK_MAX_X - 3, top, 3, trackHeight);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "rgba(238, 244, 238, .62)";
+    for (let y = top + 8; y < ROAD_BOTTOM - 8; y += 24) {
+      ctx.fillRect(TRACK_MIN_X + 5, y, 3, 10);
+      ctx.fillRect(TRACK_MAX_X - 8, y, 3, 10);
+    }
   }
 
   function drawObstacle(obstacle) {
