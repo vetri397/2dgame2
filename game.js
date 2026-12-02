@@ -255,6 +255,36 @@
   let rollingFilterTarget = 260;
   const soundEventTimes = Object.create(null);
   const soundCooldowns = { collision: 0.14, balanceWarning: 1.2, speedBoost: 1.2 };
+  const PROGRESS_STORAGE_KEY = "skate-sprint-progress-v1";
+
+  function loadProgress() {
+    const emptyProgress = {
+      completedLevels: new Set(),
+      bestScores: Array(levels.length).fill(0)
+    };
+    try {
+      const saved = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!saved) return emptyProgress;
+      const progress = JSON.parse(saved);
+      if (!progress || typeof progress !== "object") return emptyProgress;
+      return {
+        completedLevels: new Set(
+          Array.isArray(progress.completedLevels)
+            ? progress.completedLevels.filter(index => Number.isInteger(index) && index >= 0 && index < levels.length)
+            : []
+        ),
+        bestScores: levels.map((_, index) => {
+          const score = Array.isArray(progress.bestScores) ? progress.bestScores[index] : 0;
+          return Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0;
+        })
+      };
+    } catch (error) {
+      console.warn("Skate Sprint progression could not be loaded:", error);
+      return emptyProgress;
+    }
+  }
+
+  const savedProgress = loadProgress();
   const state = {
     mode: "ready",
     level: 0,
@@ -308,7 +338,8 @@
     combo: 1,
     muted: true,
     soundVolume: 0.8,
-    completedLevels: new Set(),
+    completedLevels: savedProgress.completedLevels,
+    bestScores: savedProgress.bestScores,
     lastFrame: 0
   };
   let modalTrigger = null;
@@ -319,6 +350,24 @@
 
   function isLevelUnlocked(index) {
     return index === 0 || state.completedLevels.has(index - 1);
+  }
+
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({
+        completedLevels: Array.from(state.completedLevels).sort((a, b) => a - b),
+        bestScores: state.bestScores
+      }));
+    } catch (error) {
+      console.warn("Skate Sprint progression could not be saved:", error);
+    }
+  }
+
+  function recordBestScore() {
+    const levelScore = Math.max(0, Math.floor(state.score - state.levelStartScore));
+    if (levelScore <= state.bestScores[state.level]) return false;
+    state.bestScores[state.level] = levelScore;
+    return true;
   }
 
   function bothTargetsAchieved() {
@@ -809,14 +858,18 @@
       ui.modalKicker.textContent = "CHOOSE YOUR SPOT";
       ui.modalTitle.textContent = "Level selection";
       ui.modalBody.innerHTML = `
-        <p class="modal-copy">Clear each spot to unlock the next. Complete Hazard Zone to unlock the Ultimate Skate Challenge.</p>
+        <p class="modal-copy">Clear each spot to unlock the next. Your best score for every level is saved here.</p>
         <div class="modal-level-grid">${levels.map((level, index) => {
           const unlocked = isLevelUnlocked(index);
+          const bestScore = String(state.bestScores[index]).padStart(6, "0");
           return `
           <button class="modal-option" type="button" data-level-index="${index}" aria-pressed="${index === state.level}" aria-disabled="${!unlocked}" ${unlocked ? "" : "disabled"}>
             <span class="modal-option-number">${String(index + 1).padStart(2, "0")}</span>
-            <span class="modal-option-name">${level.name}</span>
-            <span class="modal-option-meta">${level.difficulty || ["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "VERY HARD"][index]}${unlocked ? "" : " · LOCKED"}</span>
+            <span class="modal-option-copy">
+              <span class="modal-option-name">${level.name}</span>
+              <span class="modal-option-meta">${level.difficulty} · BEST ${bestScore}${state.completedLevels.has(index) ? " · CLEAR" : ""}</span>
+            </span>
+            <span class="modal-option-status">${unlocked ? "UNLOCKED" : "LOCKED"}</span>
           </button>`;
         }).join("")}
         </div>
@@ -832,6 +885,7 @@
           <div class="howto-row"><span class="howto-keys">SPACE</span><span>Jump / ollie over hazards</span></div>
           <div class="howto-row"><span class="howto-keys">↓ / S</span><span>Crouch and tuck low</span></div>
           <div class="howto-row"><span class="howto-keys">ESC</span><span>Pause or resume the session</span></div>
+          <div class="howto-row"><span class="howto-keys">R</span><span>Instantly restart this level</span></div>
         </div>
         <button class="modal-primary" type="button" data-close-menu-dialog><span>GOT IT — LET'S RIDE</span><span>→</span></button>`;
     } else {
@@ -867,13 +921,11 @@
 
   function selectLevel(index) {
     if (!Number.isInteger(index) || index < 0 || index >= levels.length || !isLevelUnlocked(index)) return;
-    if (state.mode === "victory" || state.mode === "gameover") {
-      state.score = 0;
-    }
+    state.score = 0;
     state.level = index;
     state.mode = "ready";
     if (state.lives <= 0) state.lives = 3;
-    state.levelStartScore = state.score;
+    state.levelStartScore = 0;
     resetLevel();
     ui.modalBody.querySelectorAll("[data-level-index]").forEach((button, buttonIndex) => {
       button.setAttribute("aria-pressed", String(buttonIndex === index));
@@ -1297,6 +1349,7 @@
       state.loseReason = "balance";
       state.mode = "gameover";
       state.speed = 0;
+      if (recordBestScore()) saveProgress();
       playSfx("gameOver");
     }
     updateInterface();
@@ -1369,10 +1422,12 @@
     state.speed = 0;
     state.jumpTime = 0;
     setPlayerAnimation("falling", 0.6);
+    if (recordBestScore()) saveProgress();
     updateInterface();
   }
 
   function retryCurrentLevel() {
+    if (recordBestScore()) saveProgress();
     state.score = state.levelStartScore;
     state.lives = 3;
     state.mode = "playing";
@@ -1380,6 +1435,7 @@
   }
 
   function returnToMainMenu() {
+    if (recordBestScore()) saveProgress();
     state.mode = "ready";
     state.lives = 3;
     state.score = state.levelStartScore;
@@ -1422,6 +1478,8 @@
     addScore(clearBonus, "clear");
     addScore(timeBonus, "timeBonus");
     state.completedLevels.add(state.level);
+    recordBestScore();
+    saveProgress();
     state.mode = state.level === levels.length - 1 ? "victory" : "levelComplete";
     state.speed = 0;
     if (state.jumpTime > 0) {
@@ -2654,7 +2712,11 @@
     if (["arrowleft", "arrowright", "arrowdown", "arrowup", " "].includes(key)) event.preventDefault();
     keys.add(key);
     if (event.repeat) return;
-    if (key === "enter") {
+    if (key === "r") {
+      if (state.mode === "ready" || !ui.menuModal.hidden) return;
+      event.preventDefault();
+      retryCurrentLevel();
+    } else if (key === "enter") {
       if (!ui.menuModal.hidden) return;
       if (state.mode === "ready" && !ui.mainMenu.hidden) startMenuGame();
       else if (state.mode !== "playing") advanceLevel();

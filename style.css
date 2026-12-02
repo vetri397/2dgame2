@@ -184,14 +184,17 @@ button { font: inherit; }
 .modal-close { position: absolute; top: 14px; right: 15px; width: 32px; height: 32px; border: 1px solid #ffffff20; border-radius: 4px; background: #ffffff08; color: #c4ccd7; font-size: 22px; line-height: 1; cursor: pointer; transition: background .15s, color .15s; }
 .modal-close:hover { background: #ffffff16; color: var(--lime); }
 .modal-level-grid { display: grid; gap: 7px; }
-.modal-option { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 12px; border: 1px solid #d9e3ed1c; border-radius: 5px; background: #ffffff06; color: var(--ink); text-align: left; cursor: pointer; transition: border-color .16s, background .16s, transform .16s; }
+.modal-option { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 12px; border: 1px solid #d9e3ed1c; border-radius: 5px; background: #ffffff06; color: var(--ink); text-align: left; cursor: pointer; transition: border-color .16s, background .16s, transform .16s; }
 .modal-option:hover { transform: translateX(2px); border-color: #d7fb5b80; background: #d7fb5b0b; }
 .modal-option[aria-pressed="true"] { border-color: #d7fb5b; background: #d7fb5b14; }
 .modal-option:disabled { opacity: .48; cursor: not-allowed; }
 .modal-option:disabled:hover { transform: none; border-color: #d9e3ed1c; background: #ffffff06; }
 .modal-option-number { color: var(--lime); font-family: "DM Mono", Consolas, monospace; font-size: 10px; }
-.modal-option-name { font-size: 11px; font-weight: 600; }
-.modal-option-meta { color: #8e9aab; font-size: 8px; }
+.modal-option-copy { display: grid; min-width: 0; gap: 4px; }
+.modal-option-name { overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.modal-option-meta { overflow: hidden; color: #8e9aab; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.modal-option-status { min-width: 58px; color: var(--lime); font-family: "DM Mono", Consolas, monospace; font-size: 7px; letter-spacing: .06em; text-align: right; }
+.modal-option:disabled .modal-option-status { color: #8e9aab; }
 .modal-primary { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; margin-top: 13px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--lime); color: #19220f; font-size: 10px; font-weight: 700; letter-spacing: .1em; cursor: pointer; transition: transform .15s, background .15s; }
 .modal-primary:hover { transform: translateY(-1px); background: #e5ff83; }
 .modal-copy { margin: 0 0 16px; color: #b0bac8; font-size: 12px; line-height: 1.7; }
