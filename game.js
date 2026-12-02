@@ -14,6 +14,8 @@
     balanceLabel: document.getElementById("balanceLabel"),
     balancePercent: document.getElementById("balancePercent"),
     progress: document.getElementById("progressFill"),
+    tutorialTip: document.getElementById("tutorialTip"),
+    tutorialInstruction: document.getElementById("tutorialInstruction"),
     levelList: document.getElementById("levelList"),
     playButton: document.getElementById("playButton"),
     playLabel: document.getElementById("playButtonLabel"),
@@ -41,7 +43,7 @@
   const PLAYER_COLLISION_HALF_WIDTH = 29;
   const PLAYER_COLLISION_HALF_DEPTH = 14;
   const levels = [
-    { name: "Boardwalk", speed: 245, target: 5400, time: 48, gap: [590, 790], balance: 1 },
+    { name: "Skate Starter", difficulty: "Easy", speed: 210, target: 4800, time: 65, gap: [1000, 1300], balance: 0.72 },
     { name: "Downtown", speed: 280, target: 6100, time: 45, gap: [520, 700], balance: 1.15 },
     { name: "The Underpass", speed: 320, target: 6800, time: 43, gap: [460, 630], balance: 1.3 },
     { name: "Rooftops", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
@@ -62,6 +64,12 @@
     [16, 21, 22, 15, 26]
   ];
   const obstacleKinds = ["cone", "box", "barrier", "ramp", "roadblock"];
+  const starterObstacles = [
+    { distance: 1250, x: 245, kind: "cone" },
+    { distance: 2450, x: 520, kind: "cone" },
+    { distance: 3550, x: 430, kind: "box" },
+    { distance: 4350, x: 630, kind: "ramp" }
+  ];
   const keys = new Set();
   let audioContext = null;
   const state = {
@@ -95,6 +103,7 @@
     screenShake: 0,
     impactEffects: [],
     obstacles: [],
+    starterObstacleIndex: 0,
     pickups: [],
     nextSpawn: 440,
     sceneryOffset: 0,
@@ -110,6 +119,14 @@
 
   function currentLevel() {
     return levels[state.level];
+  }
+
+  function starterInstruction() {
+    if (state.distance < 700) return "STEER: Hold ← / A or → / D to find your line. Release to settle.";
+    if (state.distance < 1800) return "JUMP: Press SPACE as the cone gets close. A clean landing keeps your balance.";
+    if (state.distance < 3000) return "BALANCE: Use gentle corrections. Riding straight restores your balance.";
+    if (state.distance < 4050) return "PRACTICE: Steer around the box or hop over it with SPACE.";
+    return "RAMP & FINISH: Try SPACE on the ramp, then roll through the checkered finish.";
   }
 
   function resetLevel(startingSpeed = 0) {
@@ -140,6 +157,7 @@
     state.screenShake = 0;
     state.impactEffects = [];
     state.obstacles = [];
+    state.starterObstacleIndex = 0;
     state.pickups = [];
     state.nextSpawn = 440;
     state.elapsed = 0;
@@ -221,6 +239,14 @@
     ui.balanceLabel.style.color = balanceState === "stable" ? "#71e493" : balanceState === "warning" ? "#ffd45c" : "#ff5e65";
     ui.progress.style.width = `${progress * 100}%`;
     ui.progress.parentElement.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+    const showTutorial = state.level === 0 && state.mode === "playing";
+    ui.tutorialTip.hidden = !showTutorial;
+    if (showTutorial) {
+      const instruction = starterInstruction();
+      if (ui.tutorialInstruction.textContent !== instruction) {
+        ui.tutorialInstruction.textContent = instruction;
+      }
+    }
     Array.from(ui.levelList.children).forEach((item, index) => {
       const completed = state.completedLevels.has(index);
       item.classList.toggle("is-active", index === state.level);
@@ -248,7 +274,7 @@
           <button class="modal-option" type="button" data-level-index="${index}" aria-pressed="${index === state.level}">
             <span class="modal-option-number">${String(index + 1).padStart(2, "0")}</span>
             <span class="modal-option-name">${level.name}</span>
-            <span class="modal-option-meta">${["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "ELITE"][index]}</span>
+            <span class="modal-option-meta">${level.difficulty || ["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "ELITE"][index]}</span>
           </button>`).join("")}
         </div>
         <button class="modal-primary" id="playSelectedLevel" type="button"><span>PLAY LEVEL ${String(state.level + 1).padStart(2, "0")}</span><span>→</span></button>`;
@@ -493,6 +519,28 @@
 
   function spawnObjects() {
     const level = currentLevel();
+    if (state.level === 0) {
+      while (
+        state.starterObstacleIndex < starterObstacles.length &&
+        state.distance + 900 >= starterObstacles[state.starterObstacleIndex].distance
+      ) {
+        const starter = starterObstacles[state.starterObstacleIndex];
+        const spec = obstacleSpecs[starter.kind];
+        state.obstacles.push({
+          ...starter,
+          width: spec.width,
+          depth: spec.depth,
+          height: spec.height,
+          damage: spec.damage,
+          severity: spec.severity,
+          jumpable: spec.jumpable,
+          hit: false
+        });
+        state.starterObstacleIndex += 1;
+      }
+      return;
+    }
+
     while (state.distance + 900 >= state.nextSpawn) {
       const laneX = randomBetween(170, 790);
       const weights = obstacleWeights[state.level];
@@ -791,6 +839,43 @@
     ctx.fillRect(0, ROAD_BOTTOM, WIDTH, 3);
     ctx.fillStyle = "#252e3a";
     ctx.fillRect(0, ROAD_BOTTOM + 3, WIDTH, HEIGHT - ROAD_BOTTOM);
+  }
+
+  function drawFinishLine() {
+    if (state.level !== 0 || state.mode === "ready") return;
+    const remaining = levels[0].target - state.distance;
+    if (remaining > 1000 || (remaining < 0 && state.mode !== "levelComplete")) return;
+
+    const progress = 1 - Math.max(0, remaining) / 1000;
+    const scale = 0.55 + progress * 0.45;
+    const y = ROAD_TOP + 25 + progress * 155;
+    const left = TRACK_MIN_X;
+    const right = TRACK_MAX_X;
+    const tileWidth = 24 * scale;
+    const tileHeight = 6 * scale;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 15, 23, .42)";
+    ctx.fillRect(left, y - tileHeight, right - left, tileHeight * 2);
+    for (let row = 0; row < 2; row += 1) {
+      for (let x = left, column = 0; x < right; x += tileWidth, column += 1) {
+        ctx.fillStyle = (row + column) % 2 === 0 ? "#f4f1e8" : "#202a38";
+        ctx.fillRect(x, y - tileHeight + row * tileHeight, Math.min(tileWidth, right - x), tileHeight);
+      }
+    }
+
+    ctx.fillStyle = "#d7fb5b";
+    ctx.fillRect(left, y - 37 * scale, 5 * scale, 37 * scale);
+    ctx.fillRect(right - 5 * scale, y - 37 * scale, 5 * scale, 37 * scale);
+    ctx.font = `800 ${Math.max(7, 12 * scale)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff";
+    ctx.strokeStyle = "#17202c";
+    ctx.lineWidth = 3 * scale;
+    ctx.strokeText("FINISH", WIDTH / 2, y - 22 * scale);
+    ctx.fillText("FINISH", WIDTH / 2, y - 22 * scale);
+    ctx.restore();
   }
 
   function drawClouds() {
@@ -1379,8 +1464,10 @@
       title = "TAKE A BREATHER";
       subtitle = "Press Enter or Esc when you're ready.";
     } else if (state.mode === "levelComplete") {
-      title = "SPOT CLEARED!";
-      subtitle = `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
+      title = state.level === 0 ? "SKATE STARTER CLEARED!" : "SPOT CLEARED!";
+      subtitle = state.level === 0
+        ? "Great ride! You learned steering, balance and jumping."
+        : `Next up: ${levels[state.level + 1].name}. Keep that line clean.`;
     } else if (state.mode === "victory") {
       title = "FIVE FOR FIVE!";
       subtitle = `You owned every spot. Final score: ${Math.floor(state.score).toLocaleString()}.`;
@@ -1401,7 +1488,10 @@
     ctx.fillText(subtitle, WIDTH / 2, 283);
     ctx.fillStyle = "#d7fb5b";
     ctx.font = "10px 'DM Mono', monospace";
-    ctx.fillText(state.mode === "levelComplete" ? "PRESS ENTER FOR NEXT LEVEL" : state.mode === "paused" ? "ENTER / ESC TO CONTINUE" : "PRESS ENTER OR CLICK START RUN", WIDTH / 2, 328);
+    const prompt = state.mode === "levelComplete"
+      ? state.level === 0 ? "PRESS ENTER FOR DOWNTOWN" : "PRESS ENTER FOR NEXT LEVEL"
+      : state.mode === "paused" ? "ENTER / ESC TO CONTINUE" : "PRESS ENTER OR CLICK START RUN";
+    ctx.fillText(prompt, WIDTH / 2, 328);
   }
 
   function render() {
@@ -1411,6 +1501,7 @@
       ctx.translate(Math.sin(state.elapsed * 96) * shake, Math.cos(state.elapsed * 83) * shake * 0.55);
     }
     drawBackground();
+    drawFinishLine();
     for (const pickup of state.pickups) drawPickup(pickup);
     for (const obstacle of state.obstacles) drawObstacle(obstacle);
     drawSkateEffects();

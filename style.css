@@ -243,6 +243,31 @@ canvas { display: block; width: 100%; height: 100%; }
 .distance-icon { color: var(--lime); font-size: 13px; }
 .distance-icon { animation: distance-nudge 1.8s ease-in-out infinite; }
 
+.tutorial-tip {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 38px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(215, 251, 91, .2);
+  border-left: 3px solid var(--lime);
+  border-radius: 4px;
+  background: linear-gradient(100deg, rgba(215, 251, 91, .08), rgba(17, 24, 37, .96) 44%);
+  color: #d3dae4;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.tutorial-tip[hidden] { display: none; }
+.tutorial-badge {
+  flex: 0 0 auto;
+  color: var(--lime);
+  font-family: "DM Mono", Consolas, monospace;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
 .progress-track { position: relative; height: 3px; margin: 10px 1px 0; background: #273043; }
 .progress-fill { width: 0; height: 100%; background: var(--lime); box-shadow: 0 0 8px #d7fb5b77; transition: width .12s linear; }
 .progress-marker { position: absolute; top: -2px; left: 100%; width: 7px; height: 7px; border: 1px solid var(--lime); border-radius: 50%; background: #101523; transform: translateX(-50%); }
