@@ -38,6 +38,8 @@
   const WORLD_SPEED_TO_KMH = 0.36;
   const TRACK_MIN_X = 100;
   const TRACK_MAX_X = WIDTH - 100;
+  const PLAYER_COLLISION_HALF_WIDTH = 29;
+  const PLAYER_COLLISION_HALF_DEPTH = 14;
   const levels = [
     { name: "Boardwalk", speed: 245, target: 5400, time: 48, gap: [590, 790], balance: 1 },
     { name: "Downtown", speed: 280, target: 6100, time: 45, gap: [520, 700], balance: 1.15 },
@@ -45,6 +47,21 @@
     { name: "Rooftops", speed: 360, target: 7400, time: 41, gap: [410, 570], balance: 1.5 },
     { name: "Neon Mile", speed: 400, target: 8000, time: 40, gap: [370, 520], balance: 1.7 }
   ];
+  const obstacleSpecs = {
+    cone: { width: 28, depth: 22, height: 27, damage: 14, severity: 1, jumpable: true },
+    box: { width: 42, depth: 34, height: 39, damage: 22, severity: 2, jumpable: true },
+    barrier: { width: 66, depth: 32, height: 36, damage: 28, severity: 3, jumpable: true },
+    ramp: { width: 72, depth: 56, height: 22, damage: 0, severity: 0, jumpable: true },
+    roadblock: { width: 62, depth: 44, height: 54, damage: 40, severity: 4, jumpable: false }
+  };
+  const obstacleWeights = [
+    [34, 24, 18, 18, 6],
+    [28, 23, 20, 17, 12],
+    [23, 22, 20, 16, 19],
+    [19, 22, 21, 15, 23],
+    [16, 21, 22, 15, 26]
+  ];
+  const obstacleKinds = ["cone", "box", "barrier", "ramp", "roadblock"];
   const keys = new Set();
   let audioContext = null;
   const state = {
@@ -59,6 +76,7 @@
     playerX: 245,
     playerVelocityX: 0,
     jumpTime: 0,
+    jumpDuration: 0.68,
     lean: 0,
     steerInput: 0,
     bodyLean: 0,
@@ -66,6 +84,10 @@
     playerAnimation: "skating",
     playerAnimationTimer: 0,
     fallDirection: 1,
+    collisionKick: 0,
+    hitFlash: 0,
+    screenShake: 0,
+    impactEffects: [],
     obstacles: [],
     pickups: [],
     nextSpawn: 440,
@@ -93,6 +115,7 @@
     state.playerX = 245;
     state.playerVelocityX = 0;
     state.jumpTime = 0;
+    state.jumpDuration = 0.68;
     state.lean = 0;
     state.steerInput = 0;
     state.bodyLean = 0;
@@ -100,6 +123,10 @@
     state.playerAnimation = "skating";
     state.playerAnimationTimer = 0;
     state.fallDirection = 1;
+    state.collisionKick = 0;
+    state.hitFlash = 0;
+    state.screenShake = 0;
+    state.impactEffects = [];
     state.obstacles = [];
     state.pickups = [];
     state.nextSpawn = 440;
@@ -283,16 +310,108 @@
     return min + Math.random() * (max - min);
   }
 
+  function projectObstacle(obstacle) {
+    const depth = obstacle.distance - state.distance;
+    const progress = Math.max(0, Math.min(1, 1 - depth / 950));
+    return {
+      x: obstacle.x,
+      y: ROAD_TOP + 25 + progress * 155,
+      scale: 0.55 + progress * 0.45
+    };
+  }
+
+  function getPlayerJumpHeight() {
+    if (state.playerAnimation !== "jumping" || state.jumpDuration <= 0) return 0;
+    const progress = Math.max(0, Math.min(1, 1 - state.jumpTime / state.jumpDuration));
+    return Math.sin(progress * Math.PI) * 76;
+  }
+
+  function checkObstacleContact(obstacle, previousDistance, previousPlayerX, previousJumpHeight) {
+    const spec = obstacleSpecs[obstacle.kind];
+    const projection = projectObstacle(obstacle);
+    const previousApproach = obstacle.distance - previousDistance;
+    const currentApproach = obstacle.distance - state.distance;
+    const depthReach = spec.depth / 2 + PLAYER_COLLISION_HALF_DEPTH;
+    const depthOverlap = previousApproach >= -depthReach && currentApproach <= depthReach;
+    const playerMinX = Math.min(previousPlayerX, state.playerX) - PLAYER_COLLISION_HALF_WIDTH;
+    const playerMaxX = Math.max(previousPlayerX, state.playerX) + PLAYER_COLLISION_HALF_WIDTH;
+    const obstacleHalfWidth = spec.width * projection.scale / 2;
+    const horizontalOverlap = playerMaxX >= projection.x - obstacleHalfWidth &&
+      playerMinX <= projection.x + obstacleHalfWidth;
+    const jumpHeight = Math.max(previousJumpHeight, getPlayerJumpHeight());
+    const clearsObstacle = spec.jumpable && jumpHeight >= spec.height * projection.scale + 8;
+    return {
+      collides: depthOverlap && horizontalOverlap && !clearsObstacle,
+      clearsObstacle,
+      depthOverlap,
+      horizontalOverlap,
+      projection,
+      spec
+    };
+  }
+
+  function spawnImpactEffect(x, y, damage, severity, label) {
+    const color = damage === 0 ? "#d7fb5b" : severity >= 3 ? "#ff5e65" : "#ffd45c";
+    const particles = [];
+    const count = damage === 0 ? 5 : 8;
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + randomBetween(-0.2, 0.2);
+      const speed = randomBetween(38, 110) * (damage === 0 ? 0.65 : 1);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 18,
+        size: randomBetween(2, 4)
+      });
+    }
+    state.impactEffects.push({ x, y, damage, severity, label, color, particles, elapsed: 0, duration: 0.48 });
+    state.hitFlash = Math.max(state.hitFlash, damage === 0 ? 0.08 : 0.22);
+    state.screenShake = Math.max(state.screenShake, damage === 0 ? 0.7 : 1.2 + severity * 0.85);
+    if (damage > 0) {
+      state.collisionKick = (state.playerX <= x ? -1 : 1) * (0.08 + severity * 0.025);
+    }
+  }
+
+  function updateVisualEffects(dt) {
+    state.hitFlash = Math.max(0, state.hitFlash - dt);
+    state.screenShake *= Math.exp(-dt * 14);
+    for (const effect of state.impactEffects) {
+      effect.elapsed += dt;
+      for (const particle of effect.particles) {
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+        particle.vy += 190 * dt;
+      }
+    }
+    state.impactEffects = state.impactEffects.filter(effect => effect.elapsed < effect.duration);
+  }
+
   function spawnObjects() {
     const level = currentLevel();
     while (state.distance + 900 >= state.nextSpawn) {
       const laneX = randomBetween(170, 790);
-      const kind = Math.random() < 0.48 ? "barrier" : "cone";
+      const weights = obstacleWeights[state.level];
+      let roll = Math.random() * 100;
+      let kind = obstacleKinds[0];
+      for (let i = 0; i < weights.length; i += 1) {
+        roll -= weights[i];
+        if (roll < 0) {
+          kind = obstacleKinds[i];
+          break;
+        }
+      }
+      const spec = obstacleSpecs[kind];
       state.obstacles.push({
         distance: state.nextSpawn,
         x: laneX,
         kind,
-        width: kind === "barrier" ? 48 : 34,
+        width: spec.width,
+        depth: spec.depth,
+        height: spec.height,
+        damage: spec.damage,
+        severity: spec.severity,
+        jumpable: spec.jumpable,
         hit: false
       });
       if (Math.random() < 0.68) {
@@ -389,7 +508,11 @@
   }
 
   function update(dt) {
+    const previousDistance = state.distance;
+    const previousPlayerX = state.playerX;
+    const previousJumpHeight = getPlayerJumpHeight();
     if (state.mode !== "paused") state.elapsed += dt;
+    if (state.mode !== "paused") updateVisualEffects(dt);
     updatePlayerAnimation(dt);
     if (state.mode !== "playing") {
       state.speed = 0;
@@ -423,26 +546,43 @@
 
     const targetLean = state.jumpTime > 0 ? steer * 0.9 : 0;
     state.lean += (targetLean - state.lean) * Math.min(1, dt * 8);
-    const targetBodyLean = steer * 0.2 + (state.jumpTime > 0 ? state.lean * 0.1 : 0) + (crouchingOnGround ? 0.08 : 0);
+    const targetBodyLean = steer * 0.2 + (state.jumpTime > 0 ? state.lean * 0.1 : 0) + (crouchingOnGround ? 0.08 : 0) + state.collisionKick;
     state.bodyLean += (targetBodyLean - state.bodyLean) * Math.min(1, dt * 10);
+    state.collisionKick *= Math.exp(-dt * 5);
     updateBalance(dt, level);
 
     spawnObjects();
     for (const obstacle of state.obstacles) {
-      const approach = obstacle.distance - state.distance;
-      if (!obstacle.hit && approach < 27 && approach > -28 && Math.abs(state.playerX - obstacle.x) < obstacle.width + 20) {
-        obstacle.hit = true;
-        if (state.invulnerable > 0) continue;
-        if (state.jumpTime < 0.19) {
-          changeBalance(obstacle.kind === "barrier" ? -26 : -18);
-          state.score = Math.max(0, state.score - 50);
-          state.combo = 1;
-          if (state.balance <= 0) triggerWipeout();
-        }
-        else {
+      if (obstacle.hit) continue;
+      const contact = checkObstacleContact(obstacle, previousDistance, previousPlayerX, previousJumpHeight);
+      if (!contact.depthOverlap || !contact.horizontalOverlap) continue;
+      obstacle.hit = true;
+      if (state.invulnerable > 0) continue;
+
+      const { projection, spec } = contact;
+      const effectY = projection.y - spec.height * projection.scale * 0.55;
+      if (obstacle.kind === "ramp") {
+        if (!contact.clearsObstacle) {
+          state.jumpDuration = 0.58;
+          state.jumpTime = 0.58;
+          setPlayerAnimation("jumping", state.jumpDuration);
+          changeBalance(-2);
+          spawnImpactEffect(projection.x, effectY, 0, 0, "RAMP BOOST");
+        } else {
           state.score += 35;
           state.combo = Math.min(5, state.combo + 0.25);
+          spawnImpactEffect(projection.x, effectY, 0, 0, "RAMP CLEAR");
         }
+      } else if (contact.clearsObstacle) {
+        state.score += 35;
+        state.combo = Math.min(5, state.combo + 0.25);
+        spawnImpactEffect(projection.x, effectY, 0, 0, "CLEAN +35");
+      } else {
+        changeBalance(-spec.damage);
+        state.score = Math.max(0, state.score - 40 - spec.severity * 15);
+        state.combo = 1;
+        spawnImpactEffect(projection.x, effectY, spec.damage, spec.severity, `-${spec.damage} BAL`);
+        if (state.balance <= 0) triggerWipeout();
       }
     }
     state.obstacles = state.obstacles.filter(item => item.distance - state.distance > -80);
@@ -681,34 +821,146 @@
   }
 
   function drawObstacle(obstacle) {
-    const depth = obstacle.distance - state.distance;
-    const x = obstacle.x;
+    const projection = projectObstacle(obstacle);
+    const { x, y, scale } = projection;
     if (x < -100 || x > WIDTH + 100) return;
-    const y = ROAD_TOP + 30 + Math.max(0, Math.min(1, 1 - depth / 950)) * 100;
-    const scale = 0.65 + Math.max(0, Math.min(1, 1 - depth / 950)) * 0.35;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
+
+    ctx.fillStyle = "rgba(12, 20, 29, .3)";
+    ctx.beginPath();
+    ctx.ellipse(0, -1, obstacleSpecs[obstacle.kind].width * 0.48, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     if (obstacle.kind === "cone") {
       ctx.fillStyle = "#ff855e";
       ctx.beginPath();
-      ctx.moveTo(0, -26);
-      ctx.lineTo(17, 15);
-      ctx.lineTo(-17, 15);
+      ctx.moveTo(-2, -obstacle.height);
+      ctx.lineTo(14, -2);
+      ctx.lineTo(-14, -2);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = "#f4d0aa";
-      ctx.fillRect(-12, 3, 24, 4);
-    } else {
-      ctx.fillStyle = "#e9c27e";
-      ctx.fillRect(-29, -17, 58, 31);
-      ctx.fillStyle = "#ed7959";
-      ctx.fillRect(-29, -5, 58, 8);
-      ctx.fillStyle = "#d3d9d8";
-      ctx.fillRect(-25, 14, 6, 8);
-      ctx.fillRect(19, 14, 6, 8);
+      ctx.fillRect(-9, -11, 18, 3);
+      ctx.fillStyle = "#cf624e";
+      ctx.fillRect(-14, -3, 28, 4);
+    } else if (obstacle.kind === "box") {
+      ctx.fillStyle = "#714c36";
+      ctx.fillRect(-21, -obstacle.height, 42, obstacle.height);
+      ctx.fillStyle = "#a96f43";
+      ctx.fillRect(-18, -obstacle.height + 3, 35, obstacle.height - 6);
+      ctx.strokeStyle = "rgba(67, 45, 37, .75)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, -obstacle.height + 4);
+      ctx.lineTo(17, -4);
+      ctx.moveTo(17, -obstacle.height + 4);
+      ctx.lineTo(-18, -4);
+      ctx.stroke();
+      ctx.fillStyle = "#d1a26d";
+      ctx.fillRect(-16, -obstacle.height + 7, 32, 3);
+    } else if (obstacle.kind === "barrier") {
+      ctx.fillStyle = "#e4d8c2";
+      ctx.fillRect(-33, -obstacle.height + 5, 66, 25);
+      ctx.fillStyle = "#ee795d";
+      ctx.fillRect(-33, -obstacle.height + 9, 66, 13);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-33, -obstacle.height + 9, 66, 13);
+      ctx.clip();
+      ctx.strokeStyle = "#fff0d4";
+      ctx.lineWidth = 8;
+      for (let stripe = -50; stripe < 70; stripe += 24) {
+        ctx.beginPath();
+        ctx.moveTo(stripe, -obstacle.height + 23);
+        ctx.lineTo(stripe + 19, -obstacle.height + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = "#d6d3c8";
+      ctx.fillRect(-27, -5, 8, 8);
+      ctx.fillRect(19, -5, 8, 8);
+    } else if (obstacle.kind === "ramp") {
+      ctx.fillStyle = "#693f35";
+      ctx.beginPath();
+      ctx.moveTo(-36, -2);
+      ctx.lineTo(36, -2);
+      ctx.lineTo(36, -10);
+      ctx.lineTo(-36, -obstacle.height);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#d27b54";
+      ctx.beginPath();
+      ctx.moveTo(-34, -obstacle.height + 3);
+      ctx.lineTo(34, -12);
+      ctx.lineTo(34, -8);
+      ctx.lineTo(-34, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 220, 174, .72)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-25, -obstacle.height + 7);
+      ctx.lineTo(25, -11);
+      ctx.stroke();
+    } else if (obstacle.kind === "roadblock") {
+      ctx.fillStyle = "#aab2ad";
+      ctx.beginPath();
+      ctx.moveTo(-31, -obstacle.height);
+      ctx.lineTo(31, -obstacle.height);
+      ctx.lineTo(36, -4);
+      ctx.lineTo(-36, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#d6dbd3";
+      ctx.fillRect(-29, -obstacle.height + 5, 58, 15);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-29, -obstacle.height + 5, 58, 15);
+      ctx.clip();
+      ctx.strokeStyle = "#ed7959";
+      ctx.lineWidth = 10;
+      for (let stripe = -45; stripe < 65; stripe += 22) {
+        ctx.beginPath();
+        ctx.moveTo(stripe, -obstacle.height + 22);
+        ctx.lineTo(stripe + 19, -obstacle.height + 3);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = "#77818a";
+      ctx.fillRect(-34, -5, 68, 4);
     }
     ctx.restore();
+  }
+
+  function drawImpactEffects() {
+    for (const effect of state.impactEffects) {
+      const progress = effect.elapsed / effect.duration;
+      ctx.save();
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = effect.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y, 8 + progress * 24, 0, Math.PI * 2);
+      ctx.stroke();
+      for (const particle of effect.particles) {
+        ctx.fillStyle = effect.color;
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.size * (1 - progress * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.font = "800 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(22, 30, 40, .9)";
+      const labelY = effect.y - 17 - progress * 22;
+      ctx.strokeText(effect.label, effect.x, labelY);
+      ctx.fillStyle = effect.color;
+      ctx.fillText(effect.label, effect.x, labelY);
+      ctx.restore();
+    }
   }
 
   function drawPickup(pickup) {
@@ -796,7 +1048,7 @@
     const falling = state.playerAnimation === "falling";
     const crouching = state.crouching && !jumping && !landing && !falling;
     const crouch = crouching ? 1 : 0;
-    const jumpProgress = jumping ? 1 - state.jumpTime / 0.68 : 0;
+    const jumpProgress = jumping ? 1 - state.jumpTime / state.jumpDuration : 0;
     const landingProgress = landing ? 1 - state.playerAnimationTimer / 0.28 : 0;
     const fallProgress = falling ? 1 - state.playerAnimationTimer / 0.72 : 0;
     const jumpHeight = jumping ? Math.sin(jumpProgress * Math.PI) * 76 : menuIdle ? (Math.sin(state.elapsed * 2.8) + 1) * 4 : 0;
@@ -952,10 +1204,21 @@
   }
 
   function render() {
+    const shake = state.screenShake;
+    ctx.save();
+    if (shake > 0.05) {
+      ctx.translate(Math.sin(state.elapsed * 96) * shake, Math.cos(state.elapsed * 83) * shake * 0.55);
+    }
     drawBackground();
     for (const pickup of state.pickups) drawPickup(pickup);
     for (const obstacle of state.obstacles) drawObstacle(obstacle);
     drawSkater();
+    drawImpactEffects();
+    ctx.restore();
+    if (state.hitFlash > 0) {
+      ctx.fillStyle = `rgba(255, 68, 78, ${state.hitFlash * 0.22})`;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    }
     drawOverlay();
   }
 
@@ -969,6 +1232,7 @@
 
   function jump() {
     if (state.mode === "playing" && state.jumpTime <= 0 && state.playerAnimation !== "falling") {
+      state.jumpDuration = 0.68;
       state.jumpTime = 0.68;
       setPlayerAnimation("jumping", 0.68);
       playTone(360, 0.07, "sine");
