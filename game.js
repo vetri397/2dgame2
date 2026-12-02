@@ -159,6 +159,9 @@
   function updateInterface() {
     const level = currentLevel();
     const progress = Math.min(1, state.distance / level.target);
+    const balancePercent = Math.round(Math.max(0, state.balance));
+    const balanceState = state.balance > 65 ? "stable" : state.balance > 30 ? "warning" : "critical";
+    const balanceStatus = balanceState === "stable" ? "STABLE" : balanceState === "warning" ? "WARNING" : "CRITICAL";
     ui.levelChip.innerHTML = `LEVEL ${String(state.level + 1).padStart(2, "0")} <span>•</span> ${level.name.toUpperCase()}`;
     ui.distance.textContent = `${Math.floor(state.distance / 10)} m`;
     ui.score.textContent = String(Math.floor(state.score)).padStart(6, "0");
@@ -167,11 +170,16 @@
     ui.speed.textContent = String(Math.round(state.speed * WORLD_SPEED_TO_KMH));
     ui.lives.textContent = `${"♥ ".repeat(state.lives)}${"♡ ".repeat(3 - state.lives)}`.trim();
     ui.lives.setAttribute("aria-label", `${state.lives} lives remaining`);
-    ui.balance.style.width = `${Math.max(0, state.balance)}%`;
-    ui.balancePercent.textContent = `${Math.round(Math.max(0, state.balance))}%`;
-    ui.balance.parentElement.setAttribute("aria-valuenow", String(Math.round(Math.max(0, state.balance))));
-    ui.balanceLabel.textContent = state.balance > 65 ? "STEADY" : state.balance > 30 ? "WOBBLY" : "HANG ON";
-    ui.balanceLabel.style.color = state.balance > 65 ? "" : state.balance > 30 ? "#ffc866" : "#ff855e";
+    ui.balance.style.width = `${balancePercent}%`;
+    ui.balancePercent.textContent = `${balancePercent}%`;
+    ui.balancePercent.style.color = balanceState === "stable" ? "" : balanceState === "warning" ? "#ffd45c" : "#ff5e65";
+    ui.balance.classList.toggle("is-stable", balanceState === "stable");
+    ui.balance.classList.toggle("is-warning", balanceState === "warning");
+    ui.balance.classList.toggle("is-critical", balanceState === "critical");
+    ui.balance.parentElement.setAttribute("aria-valuenow", String(balancePercent));
+    ui.balance.parentElement.setAttribute("aria-valuetext", `${balancePercent}% ${balanceStatus.toLowerCase()}`);
+    ui.balanceLabel.textContent = balanceStatus;
+    ui.balanceLabel.style.color = balanceState === "stable" ? "#71e493" : balanceState === "warning" ? "#ffd45c" : "#ff5e65";
     ui.progress.style.width = `${progress * 100}%`;
     ui.progress.parentElement.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
     Array.from(ui.levelList.children).forEach((item, index) => {
@@ -299,11 +307,38 @@
     state.playerAnimationTimer = duration;
   }
 
+  function changeBalance(amount) {
+    state.balance = Math.max(0, Math.min(100, state.balance + amount));
+  }
+
+  function updateBalance(dt, level) {
+    if (state.playerAnimation === "falling") return;
+    if (state.jumpTime > 0) {
+      const wobble = Math.sin(state.elapsed * 7.5 + state.distance * 0.015) * 0.68;
+      const mismatch = Math.abs(state.lean - wobble);
+      if (mismatch <= 0.22) changeBalance(5 * dt);
+      else changeBalance(-(mismatch - 0.22) * 14 * level.balance * dt);
+      return;
+    }
+
+    const excessiveLean = Math.max(0, Math.abs(state.bodyLean) - 0.11);
+    if (excessiveLean > 0) changeBalance(-excessiveLean * 48 * level.balance * dt);
+    else changeBalance(8 * dt);
+  }
+
   function updatePlayerAnimation(dt) {
     if (state.mode === "paused") return;
     if (state.mode === "playing" && state.playerAnimation === "jumping") {
       state.jumpTime = Math.max(0, state.jumpTime - dt);
-      if (state.jumpTime === 0) setPlayerAnimation("landing", 0.28);
+      if (state.jumpTime === 0) {
+        const landingPenalty = (
+          Math.max(0, Math.abs(state.lean) - 0.25) * 8 +
+          Math.max(0, Math.abs(state.bodyLean) - 0.12) * 16
+        ) * currentLevel().balance;
+        changeBalance(-landingPenalty);
+        setPlayerAnimation("landing", 0.28);
+        if (state.balance <= 0) triggerWipeout();
+      }
       return;
     }
     if (state.playerAnimation === "landing" || state.playerAnimation === "falling") {
@@ -313,11 +348,11 @@
   }
 
   function triggerWipeout() {
-    if (state.invulnerable > 0) return;
     playTone(125, 0.22, "sawtooth");
     state.fallDirection = state.steerInput || Math.sign(state.lean) || 1;
     state.jumpTime = 0;
     setPlayerAnimation("falling", 0.72);
+    state.playerVelocityX = 0;
     state.lives -= 1;
     state.balance = 55;
     state.invulnerable = 1.6;
@@ -366,7 +401,8 @@
     const level = currentLevel();
     state.timeLeft -= dt;
     state.invulnerable = Math.max(0, state.invulnerable - dt);
-    state.crouching = keys.has("arrowdown") || keys.has("s");
+    const recovering = state.playerAnimation === "falling";
+    state.crouching = !recovering && (keys.has("arrowdown") || keys.has("s"));
     const crouchingOnGround = state.crouching && state.jumpTime <= 0;
     const speed = level.speed * (crouchingOnGround ? 0.82 : 1);
     state.speed = speed;
@@ -374,7 +410,7 @@
     state.sceneryOffset = (state.sceneryOffset + speed * dt) % 150;
     state.score += speed * dt * 0.055;
 
-    const steer = (keys.has("arrowright") || keys.has("d") ? 1 : 0) - (keys.has("arrowleft") || keys.has("a") ? 1 : 0);
+    const steer = recovering ? 0 : (keys.has("arrowright") || keys.has("d") ? 1 : 0) - (keys.has("arrowleft") || keys.has("a") ? 1 : 0);
     state.steerInput = steer;
     const targetVelocity = steer * 410;
     const steeringResponse = steer === 0 ? 7 : 12;
@@ -389,19 +425,20 @@
     state.lean += (targetLean - state.lean) * Math.min(1, dt * 8);
     const targetBodyLean = steer * 0.2 + (state.jumpTime > 0 ? state.lean * 0.1 : 0) + (crouchingOnGround ? 0.08 : 0);
     state.bodyLean += (targetBodyLean - state.bodyLean) * Math.min(1, dt * 10);
-    if (state.jumpTime > 0) {
-      const wobble = Math.sin(state.elapsed * 7.5 + state.distance * 0.015) * 0.68;
-      state.balance -= (4 + Math.abs(state.lean - wobble) * 12) * level.balance * dt;
-    } else {
-      state.balance = Math.min(100, state.balance + 13 * dt);
-    }
+    updateBalance(dt, level);
 
     spawnObjects();
     for (const obstacle of state.obstacles) {
       const approach = obstacle.distance - state.distance;
       if (!obstacle.hit && approach < 27 && approach > -28 && Math.abs(state.playerX - obstacle.x) < obstacle.width + 20) {
         obstacle.hit = true;
-        if (state.jumpTime < 0.19) triggerWipeout();
+        if (state.invulnerable > 0) continue;
+        if (state.jumpTime < 0.19) {
+          changeBalance(obstacle.kind === "barrier" ? -26 : -18);
+          state.score = Math.max(0, state.score - 50);
+          state.combo = 1;
+          if (state.balance <= 0) triggerWipeout();
+        }
         else {
           state.score += 35;
           state.combo = Math.min(5, state.combo + 0.25);
@@ -416,7 +453,7 @@
         pickup.collected = true;
         playTone(720, 0.1, "triangle");
         state.score += 100 * state.combo;
-        state.balance = Math.min(100, state.balance + 8);
+        changeBalance(8);
       }
     }
     state.pickups = state.pickups.filter(item => !item.collected && item.distance - state.distance > -45);

@@ -259,9 +259,11 @@ canvas { display: block; width: 100%; height: 100%; }
 .lives-stat strong { color: var(--orange); font-size: 13px; letter-spacing: .12em; }
 .balance-stat { align-self: stretch; }
 .balance-copy { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.balance-copy strong { color: var(--lime); font-family: "DM Mono", Consolas, monospace; font-size: 11px; letter-spacing: .04em; }
+.balance-copy strong { color: #71e493; font-family: "DM Mono", Consolas, monospace; font-size: 11px; letter-spacing: .04em; }
 .balance-track { position: relative; overflow: hidden; height: 6px; border-radius: 5px; background: #343c4d; }
-.balance-fill { width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff855e, #d7fb5b 45%, #d7fb5b); transition: width .12s linear; }
+.balance-fill { width: 100%; height: 100%; border-radius: inherit; background: #71e493; box-shadow: 0 0 9px #71e49345; transition: width .12s linear, background-color .18s ease, box-shadow .18s ease; }
+.balance-fill.is-warning { background: #ffd45c; box-shadow: 0 0 9px #ffd45c55; }
+.balance-fill.is-critical { background: #ff5e65; box-shadow: 0 0 11px #ff5e6588; animation: balance-pulse .65s ease-in-out infinite alternate; }
 .balance-center { position: absolute; inset: -2px auto -2px 50%; width: 1px; background: #141a28aa; }
 .balance-status { display: block; margin-top: 5px; color: #95a182; font-family: "DM Mono", Consolas, monospace; font-size: 7px; letter-spacing: .1em; }
 
@@ -326,6 +328,10 @@ kbd { display: inline-grid; min-width: 17px; height: 18px; margin-right: 3px; pl
 @keyframes dialog-arrive {
   from { opacity: 0; transform: translateY(8px) scale(.99); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes balance-pulse {
+  to { filter: brightness(1.35); }
 }
 
 @media (min-width: 1500px) {
