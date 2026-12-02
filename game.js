@@ -16,7 +16,17 @@
     playButton: document.getElementById("playButton"),
     playLabel: document.getElementById("playButtonLabel"),
     buttonHint: document.getElementById("buttonHint"),
-    soundButton: document.getElementById("soundButton")
+    soundButton: document.getElementById("soundButton"),
+    mainMenu: document.getElementById("mainMenu"),
+    menuModal: document.getElementById("menuModal"),
+    modalKicker: document.getElementById("modalKicker"),
+    modalTitle: document.getElementById("modalTitle"),
+    modalBody: document.getElementById("modalBody"),
+    closeMenuModal: document.getElementById("closeMenuModal"),
+    menuPlayButton: document.getElementById("menuPlayButton"),
+    menuLevelButton: document.getElementById("menuLevelButton"),
+    menuHowToButton: document.getElementById("menuHowToButton"),
+    menuSoundButton: document.getElementById("menuSoundButton")
   };
 
   const WIDTH = canvas.width;
@@ -51,8 +61,11 @@
     invulnerable: 0,
     combo: 1,
     muted: true,
+    soundVolume: 0.8,
+    completedLevels: new Set(),
     lastFrame: 0
   };
+  let modalTrigger = null;
 
   function currentLevel() {
     return levels[state.level];
@@ -80,6 +93,7 @@
       state.level = 0;
       state.score = 0;
       state.lives = 3;
+      state.completedLevels.clear();
     }
     resetLevel();
     state.mode = "playing";
@@ -129,12 +143,100 @@
     ui.balanceLabel.style.color = state.balance > 65 ? "" : state.balance > 30 ? "#ffc866" : "#ff855e";
     ui.progress.style.width = `${progress * 100}%`;
     Array.from(ui.levelList.children).forEach((item, index) => {
+      const completed = state.completedLevels.has(index);
       item.classList.toggle("is-active", index === state.level);
-      item.classList.toggle("is-complete", index < state.level);
+      item.classList.toggle("is-complete", completed);
       const label = item.querySelector(".level-state");
-      label.textContent = index < state.level ? "CLEAR" : index === state.level ? "NOW" : "LOCKED";
+      label.textContent = completed ? "CLEAR" : index === state.level ? "NOW" : index < state.level ? "OPEN" : "LOCKED";
     });
     updateButton();
+  }
+
+  function startMenuGame() {
+    ui.mainMenu.hidden = true;
+    closeMenuDialog(false);
+    beginRun();
+  }
+
+  function openMenuDialog(type, trigger) {
+    modalTrigger = trigger;
+    if (type === "levels") {
+      ui.modalKicker.textContent = "CHOOSE YOUR SPOT";
+      ui.modalTitle.textContent = "Level selection";
+      ui.modalBody.innerHTML = `
+        <p class="modal-copy">Choose a location and set your own pace. Every spot is ready to ride.</p>
+        <div class="modal-level-grid">${levels.map((level, index) => `
+          <button class="modal-option" type="button" data-level-index="${index}" aria-pressed="${index === state.level}">
+            <span class="modal-option-number">${String(index + 1).padStart(2, "0")}</span>
+            <span class="modal-option-name">${level.name}</span>
+            <span class="modal-option-meta">${["ROOKIE", "AMATEUR", "ADVANCED", "PRO", "ELITE"][index]}</span>
+          </button>`).join("")}
+        </div>
+        <button class="modal-primary" id="playSelectedLevel" type="button"><span>PLAY LEVEL ${String(state.level + 1).padStart(2, "0")}</span><span>→</span></button>`;
+    } else if (type === "howto") {
+      ui.modalKicker.textContent = "QUICK RIDER'S GUIDE";
+      ui.modalTitle.textContent = "How to play";
+      ui.modalBody.innerHTML = `
+        <p class="modal-copy">Ride the full route before the clock runs out. Avoid blockers, collect glow tokens, and keep your balance through every ollie.</p>
+        <div class="howto-list">
+          <div class="howto-row"><span class="howto-keys">A / D · ← / →</span><span>Steer across the track</span></div>
+          <div class="howto-row"><span class="howto-keys">SPACE · W · ↑</span><span>Ollie over barriers</span></div>
+          <div class="howto-row"><span class="howto-keys">Z / X</span><span>Counter your board's lean mid-air</span></div>
+          <div class="howto-row"><span class="howto-keys">S · ↓</span><span>Brake to take it slow</span></div>
+          <div class="howto-row"><span class="howto-keys">ESC</span><span>Pause or resume the session</span></div>
+        </div>
+        <button class="modal-primary" type="button" data-close-menu-dialog><span>GOT IT — LET'S RIDE</span><span>→</span></button>`;
+    } else {
+      ui.modalKicker.textContent = "MAKE IT YOUR SESSION";
+      ui.modalTitle.textContent = "Sound settings";
+      ui.modalBody.innerHTML = `
+        <p class="modal-copy">Tune the skate session sound effects to your liking.</p>
+        <div class="sound-settings">
+          <div class="setting-row">
+            <span>Sound effects<small>Ollies, pickups and wipeouts</small></span>
+            <button class="setting-toggle" id="dialogSoundToggle" type="button" role="switch" aria-checked="${!state.muted}">${state.muted ? "OFF" : "ON"}</button>
+          </div>
+          <div class="volume-control">
+            <label for="soundVolume">Effects volume</label>
+            <output id="soundVolumeValue">${Math.round(state.soundVolume * 100)}%</output>
+            <input id="soundVolume" type="range" min="0" max="1" step="0.05" value="${state.soundVolume}" aria-label="Sound effects volume">
+          </div>
+        </div>
+        <button class="modal-primary" type="button" data-close-menu-dialog><span>DONE</span><span>✓</span></button>`;
+    }
+    ui.menuModal.hidden = false;
+    ui.menuModal.setAttribute("aria-hidden", "false");
+    ui.closeMenuModal.focus();
+  }
+
+  function closeMenuDialog(restoreFocus = true) {
+    if (ui.menuModal.hidden) return;
+    ui.menuModal.hidden = true;
+    ui.menuModal.setAttribute("aria-hidden", "true");
+    if (restoreFocus && modalTrigger) modalTrigger.focus();
+    modalTrigger = null;
+  }
+
+  function selectLevel(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= levels.length) return;
+    state.level = index;
+    resetLevel();
+    ui.modalBody.querySelectorAll("[data-level-index]").forEach((button, buttonIndex) => {
+      button.setAttribute("aria-pressed", String(buttonIndex === index));
+    });
+    const playSelected = document.getElementById("playSelectedLevel");
+    if (playSelected) playSelected.querySelector("span").textContent = `PLAY LEVEL ${String(index + 1).padStart(2, "0")}`;
+  }
+
+  function setMuted(muted) {
+    state.muted = muted;
+    ui.soundButton.setAttribute("aria-pressed", String(!muted));
+    ui.soundButton.textContent = muted ? "SOUND OFF" : "SOUND ON";
+    const toggle = document.getElementById("dialogSoundToggle");
+    if (toggle) {
+      toggle.setAttribute("aria-checked", String(!muted));
+      toggle.textContent = muted ? "OFF" : "ON";
+    }
   }
 
   function randomBetween(min, max) {
@@ -174,6 +276,7 @@
 
   function completeLevel() {
     state.score += 500 + Math.floor(state.timeLeft * 10);
+    state.completedLevels.add(state.level);
     state.mode = state.level === levels.length - 1 ? "victory" : "levelComplete";
     updateInterface();
   }
@@ -513,17 +616,19 @@
   }
 
   function drawSkater() {
+    const menuIdle = state.mode === "ready" && !ui.mainMenu.hidden;
     const jumping = state.jumpTime > 0;
     const jumpProgress = jumping ? 1 - state.jumpTime / 0.68 : 0;
-    const jumpHeight = jumping ? Math.sin(jumpProgress * Math.PI) * 75 : 0;
-    const x = state.playerX;
+    const idleBounce = menuIdle ? (Math.sin(state.elapsed * 2.8) + 1) * 6 : 0;
+    const jumpHeight = jumping ? Math.sin(jumpProgress * Math.PI) * 75 : idleBounce;
+    const x = menuIdle ? 660 + Math.sin(state.elapsed * 0.7) * 12 : state.playerX;
     const y = ROAD_BOTTOM - 21 - jumpHeight;
     const flicker = state.invulnerable > 0 && Math.floor(state.elapsed * 14) % 2 === 0;
     if (flicker) return;
 
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(state.lean * 0.2);
+    ctx.rotate(state.lean * 0.2 + (menuIdle ? Math.sin(state.elapsed * 2.1) * 0.035 : 0));
     ctx.fillStyle = "#10152155";
     ctx.beginPath();
     ctx.ellipse(0, 19 + jumpHeight * 0.25, 33 + jumpHeight * 0.16, 7, 0, 0, Math.PI * 2);
@@ -570,7 +675,7 @@
   }
 
   function drawOverlay() {
-    if (state.mode === "playing") return;
+    if (state.mode === "playing" || (state.mode === "ready" && !ui.mainMenu.hidden)) return;
     ctx.fillStyle = "rgba(12, 17, 27, .57)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     let title = "READY TO ROLL?";
@@ -628,7 +733,7 @@
   }
 
   function playTone(frequency, duration, type) {
-    if (state.muted) return;
+    if (state.muted || state.soundVolume <= 0) return;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
     if (!audioContext) audioContext = new AudioContextClass();
@@ -637,7 +742,7 @@
     const gain = audioContext.createGain();
     oscillator.type = type;
     oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.08, audioContext.currentTime);
+    gain.gain.setValueAtTime(0.08 * state.soundVolume, audioContext.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
     oscillator.connect(gain);
     gain.connect(audioContext.destination);
@@ -651,9 +756,12 @@
     keys.add(key);
     if (event.repeat) return;
     if (key === "enter") {
-      if (state.mode !== "playing") advanceLevel();
+      if (!ui.menuModal.hidden) return;
+      if (state.mode === "ready" && !ui.mainMenu.hidden) startMenuGame();
+      else if (state.mode !== "playing") advanceLevel();
     } else if (key === "escape") {
-      pauseRun();
+      if (!ui.menuModal.hidden) closeMenuDialog();
+      else pauseRun();
     } else if (key === " " || key === "arrowup" || key === "w") {
       jump();
     }
@@ -668,9 +776,37 @@
     advanceLevel();
   });
   ui.soundButton.addEventListener("click", () => {
-    state.muted = !state.muted;
-    ui.soundButton.setAttribute("aria-pressed", String(!state.muted));
-    ui.soundButton.textContent = state.muted ? "SOUND OFF" : "SOUND ON";
+    setMuted(!state.muted);
+  });
+  ui.menuPlayButton.addEventListener("click", startMenuGame);
+  ui.menuLevelButton.addEventListener("click", () => openMenuDialog("levels", ui.menuLevelButton));
+  ui.menuHowToButton.addEventListener("click", () => openMenuDialog("howto", ui.menuHowToButton));
+  ui.menuSoundButton.addEventListener("click", () => openMenuDialog("sound", ui.menuSoundButton));
+  ui.closeMenuModal.addEventListener("click", () => closeMenuDialog());
+  ui.menuModal.addEventListener("click", event => {
+    if (event.target === ui.menuModal || event.target.classList.contains("modal-backdrop")) closeMenuDialog();
+  });
+  ui.modalBody.addEventListener("click", event => {
+    const levelButton = event.target.closest("[data-level-index]");
+    if (levelButton) {
+      selectLevel(Number(levelButton.dataset.levelIndex));
+      return;
+    }
+    if (event.target.closest("#playSelectedLevel")) {
+      startMenuGame();
+      return;
+    }
+    if (event.target.closest("#dialogSoundToggle")) {
+      setMuted(!state.muted);
+      return;
+    }
+    if (event.target.closest("[data-close-menu-dialog]")) closeMenuDialog();
+  });
+  ui.modalBody.addEventListener("input", event => {
+    if (event.target.id !== "soundVolume") return;
+    state.soundVolume = Number(event.target.value);
+    const output = document.getElementById("soundVolumeValue");
+    if (output) output.value = `${Math.round(state.soundVolume * 100)}%`;
   });
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);

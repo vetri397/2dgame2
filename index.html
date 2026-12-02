@@ -18,6 +18,41 @@
       <button class="sound-button" id="soundButton" type="button" aria-pressed="false" title="Toggle sound effects">SOUND OFF</button>
     </header>
 
+    <section class="main-menu" id="mainMenu" aria-label="Main menu">
+      <div class="menu-hero">
+        <div class="menu-kicker"><span class="status-dot"></span> THE CITY IS YOURS</div>
+        <h1>SKATE<br><span>SPRINT</span></h1>
+        <p>Find your line. Own the run.<br>Five legendary spots are waiting.</p>
+        <div class="menu-stamp"><span>SS</span><span>SKATE SPRINT TOUR<br><b>SEASON 01 · 5 SPOTS</b></span></div>
+      </div>
+      <nav class="menu-actions" aria-label="Game menu">
+        <div class="menu-section-label">MAIN MENU <span>01 — 04</span></div>
+        <button class="menu-action is-primary" id="menuPlayButton" type="button">
+          <span class="menu-action-icon">▶</span><span class="menu-action-copy"><b>PLAY GAME</b><small>Drop in and start your run</small></span><span class="menu-action-arrow">↗</span>
+        </button>
+        <button class="menu-action" id="menuLevelButton" type="button">
+          <span class="menu-action-icon">◎</span><span class="menu-action-copy"><b>LEVEL SELECTION</b><small>Pick your next spot</small></span><span class="menu-action-arrow">→</span>
+        </button>
+        <button class="menu-action" id="menuHowToButton" type="button">
+          <span class="menu-action-icon">⌁</span><span class="menu-action-copy"><b>HOW TO PLAY</b><small>Learn the controls</small></span><span class="menu-action-arrow">→</span>
+        </button>
+        <button class="menu-action" id="menuSoundButton" type="button">
+          <span class="menu-action-icon">♫</span><span class="menu-action-copy"><b>SOUND SETTINGS</b><small>Set your session audio</small></span><span class="menu-action-arrow">→</span>
+        </button>
+        <div class="menu-footer"><span>EST. ON THE STREETS</span><span>NO SHORTCUTS <b>✳</b></span></div>
+      </nav>
+    </section>
+
+    <div class="menu-modal" id="menuModal" aria-hidden="true" hidden>
+      <div class="modal-backdrop"></div>
+      <section class="menu-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <button class="modal-close" id="closeMenuModal" type="button" aria-label="Close dialog">×</button>
+        <div class="panel-kicker" id="modalKicker">SKATE SPRINT</div>
+        <h2 id="modalTitle"></h2>
+        <div id="modalBody"></div>
+      </section>
+    </div>
+
     <section class="game-layout" aria-label="Skate Sprint game">
       <div class="game-column">
         <div class="canvas-frame">
